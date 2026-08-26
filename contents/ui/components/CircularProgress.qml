@@ -15,6 +15,10 @@ Item {
     property real percent: 0
     property color progressColor: Kirigami.Theme.positiveTextColor
     property int lineWidth: 3
+    // Optional reference tick on the ring (0..100); negative hides it. The
+    // daily pace uses it to mark where a nominal day's share would end.
+    property real markerPercent: -1
+    property color markerColor: Kirigami.Theme.textColor
 
     Canvas {
         id: canvas
@@ -22,8 +26,10 @@ Item {
 
         property real _percent: ring.percent
         property color _color: ring.progressColor
+        property real _marker: ring.markerPercent
         on_PercentChanged: requestPaint()
         on_ColorChanged: requestPaint()
+        on_MarkerChanged: requestPaint()
         Component.onCompleted: requestPaint()
 
         onPaint: {
@@ -55,6 +61,22 @@ Item {
                 ctx.globalAlpha = 1.0
                 ctx.lineWidth = ring.lineWidth
                 ctx.lineCap = "round"
+                ctx.stroke()
+            }
+
+            // Reference tick, drawn radially across the ring so it stays
+            // readable whether or not the arc has reached it yet.
+            if (ring.markerPercent >= 0 && ring.markerPercent < 100) {
+                var a = startAngle + (2 * Math.PI * Math.min(ring.markerPercent, 100) / 100)
+                var inner = radius - ring.lineWidth
+                var outer = radius + ring.lineWidth
+                ctx.beginPath()
+                ctx.moveTo(centerX + Math.cos(a) * inner, centerY + Math.sin(a) * inner)
+                ctx.lineTo(centerX + Math.cos(a) * outer, centerY + Math.sin(a) * outer)
+                ctx.strokeStyle = ring.markerColor
+                ctx.globalAlpha = 0.75
+                ctx.lineWidth = 1
+                ctx.lineCap = "butt"
                 ctx.stroke()
             }
         }

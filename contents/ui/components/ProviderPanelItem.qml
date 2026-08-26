@@ -24,6 +24,8 @@ RowLayout {
     // Daily-pace loader (see lib/pace.js); hidden when the provider has no
     // attributable window or the feature is switched off.
     property bool showPace: true
+    // Parsed "<providerId>:<key>" hidden-item set (see lib/usage.js).
+    property var hiddenItems: ({})
 
     spacing: Kirigami.Units.smallSpacing
 
@@ -34,8 +36,22 @@ RowLayout {
         || state === Usage.STATE.notLoggedIn
     readonly property bool dimmed: state === Usage.STATE.tokenError || state === Usage.STATE.rateLimited
     readonly property bool isStale: model ? model.isStale === true : false
-    readonly property var windows: model && model.windows ? model.windows : []
-    readonly property var pace: (model && showPace) ? (model.pace || null) : null
+    readonly property string providerId: model ? (model.id || "") : ""
+    // Windows the user chose to keep on the panel. An unrecognised key is shown
+    // by default, so a provider we do not have a toggle for never goes blank.
+    readonly property var windows: {
+        var all = (model && model.windows) ? model.windows : []
+        var out = []
+        for (var i = 0; i < all.length; i++) {
+            if (!Usage.isItemHidden(panelItem.hiddenItems, panelItem.providerId, all[i].key)) {
+                out.push(all[i])
+            }
+        }
+        return out
+    }
+    readonly property var pace: (model && showPace
+        && !Usage.isItemHidden(panelItem.hiddenItems, panelItem.providerId, "pace"))
+        ? (model.pace || null) : null
     // Show numbers only when ok (or ok-with-error overlay states that still keep last values)
     readonly property bool showNumbers: state === Usage.STATE.ok
         || state === Usage.STATE.tokenError
@@ -189,6 +205,7 @@ RowLayout {
     // so it deliberately does not mimic the window indicators next to it.
     Rectangle {
         visible: panelItem.pace !== null && panelItem.showNumbers
+            && panelItem.windows.length > 0
         Layout.preferredWidth: panelItem.vertical ? Kirigami.Units.gridUnit : 1
         Layout.preferredHeight: panelItem.vertical ? 1 : Kirigami.Units.iconSizes.small
         color: Kirigami.Theme.disabledTextColor
@@ -198,7 +215,9 @@ RowLayout {
     PaceBar {
         visible: panelItem.pace !== null && panelItem.showNumbers
         pace: panelItem.pace
-        barWidth: panelItem.vertical ? 34 : 46
+        panelStyle: panelItem.panelStyle
+        vertical: panelItem.vertical
+        panelHeight: panelItem.height
         extraOpacity: panelItem.itemOpacity()
     }
 }

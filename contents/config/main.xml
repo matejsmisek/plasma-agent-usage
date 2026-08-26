@@ -64,6 +64,14 @@
             <default>0111110</default>
         </entry>
 
+        <!-- Comma-separated "<providerId>:<windowKey>" tokens naming the panel
+             indicators the user switched OFF ("claude:pace", "codex:primary", ...).
+             Empty means everything shows. -->
+        <entry name="panelHiddenItems" type="String">
+            <label>Panel indicators hidden per agent</label>
+            <default></default>
+        </entry>
+
         <entry name="backgroundOpacity" type="Double">
             <label>Background opacity (0.0 = transparent, 1.0 = opaque)</label>
             <default>1.0</default>

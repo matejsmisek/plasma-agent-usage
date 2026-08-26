@@ -113,7 +113,13 @@ QtObject {
             "Thu": "Thu",
             "Fri": "Fri",
             "Sat": "Sat",
-            "Sun": "Sun"
+            "Sun": "Sun",
+            // --- panel indicators ---
+            "Panel indicators": "Panel indicators",
+            "Choose which readouts each agent puts on the panel. Hiding them here does not affect the popup.": "Choose which readouts each agent puts on the panel. Hiding them here does not affect the popup.",
+            "Session (5h)": "Session (5h)",
+            "Weekly (7d)": "Weekly (7d)",
+            "Daily": "Daily"
         },
         "hu_HU": {
             "Claude Usage": "Claude használat",
@@ -191,7 +197,13 @@ QtObject {
             "Thu": "Cs",
             "Fri": "P",
             "Sat": "Szo",
-            "Sun": "V"
+            "Sun": "V",
+            // --- panel indicators ---
+            "Panel indicators": "Panel jelzések",
+            "Choose which readouts each agent puts on the panel. Hiding them here does not affect the popup.": "Válaszd ki, melyik értékeket tegye az egyes ügynökök a panelre. Az itt elrejtett elemek a felugró ablakban továbbra is látszanak.",
+            "Session (5h)": "Munkamenet (5 ó)",
+            "Weekly (7d)": "Heti (7 nap)",
+            "Daily": "Napi"
         },
         "de_DE": {
             "Claude Usage": "Claude Nutzung",
@@ -269,7 +281,13 @@ QtObject {
             "Thu": "Do",
             "Fri": "Fr",
             "Sat": "Sa",
-            "Sun": "So"
+            "Sun": "So",
+            // --- panel indicators ---
+            "Panel indicators": "Panel-Anzeigen",
+            "Choose which readouts each agent puts on the panel. Hiding them here does not affect the popup.": "Wähle, welche Werte jeder Agent im Panel anzeigt. Hier ausgeblendete Werte bleiben im Popup sichtbar.",
+            "Session (5h)": "Sitzung (5 Std)",
+            "Weekly (7d)": "Wöchentlich (7 T)",
+            "Daily": "Täglich"
         },
         "fr_FR": {
             "Claude Usage": "Utilisation Claude",
@@ -347,7 +365,13 @@ QtObject {
             "Thu": "Jeu",
             "Fri": "Ven",
             "Sat": "Sam",
-            "Sun": "Dim"
+            "Sun": "Dim",
+            // --- panel indicators ---
+            "Panel indicators": "Indicateurs du panneau",
+            "Choose which readouts each agent puts on the panel. Hiding them here does not affect the popup.": "Choisissez les valeurs que chaque agent affiche dans le panneau. Les masquer ici ne change rien à la fenêtre.",
+            "Session (5h)": "Session (5 h)",
+            "Weekly (7d)": "Hebdo (7 j)",
+            "Daily": "Quotidien"
         },
         "es_ES": {
             "Claude Usage": "Uso de Claude",
@@ -425,7 +449,13 @@ QtObject {
             "Thu": "Jue",
             "Fri": "Vie",
             "Sat": "Sáb",
-            "Sun": "Dom"
+            "Sun": "Dom",
+            // --- panel indicators ---
+            "Panel indicators": "Indicadores del panel",
+            "Choose which readouts each agent puts on the panel. Hiding them here does not affect the popup.": "Elige qué valores muestra cada agente en el panel. Ocultarlos aquí no afecta a la ventana emergente.",
+            "Session (5h)": "Sesión (5 h)",
+            "Weekly (7d)": "Semanal (7 d)",
+            "Daily": "Diario"
         },
         "it_IT": {
             "Claude Usage": "Utilizzo Claude",
@@ -503,7 +533,13 @@ QtObject {
             "Thu": "Gio",
             "Fri": "Ven",
             "Sat": "Sab",
-            "Sun": "Dom"
+            "Sun": "Dom",
+            // --- panel indicators ---
+            "Panel indicators": "Indicatori del pannello",
+            "Choose which readouts each agent puts on the panel. Hiding them here does not affect the popup.": "Scegli quali valori ogni agente mostra nel pannello. Nasconderli qui non influisce sul popup.",
+            "Session (5h)": "Sessione (5 h)",
+            "Weekly (7d)": "Settimanale (7 g)",
+            "Daily": "Giornaliero"
         },
         "pt_BR": {
             "Claude Usage": "Uso do Claude",
@@ -581,7 +617,13 @@ QtObject {
             "Thu": "Qui",
             "Fri": "Sex",
             "Sat": "Sáb",
-            "Sun": "Dom"
+            "Sun": "Dom",
+            // --- panel indicators ---
+            "Panel indicators": "Indicadores do painel",
+            "Choose which readouts each agent puts on the panel. Hiding them here does not affect the popup.": "Escolha quais valores cada agente mostra no painel. Ocultá-los aqui não afeta a janela.",
+            "Session (5h)": "Sessão (5 h)",
+            "Weekly (7d)": "Semanal (7 d)",
+            "Daily": "Diário"
         },
         "ru_RU": {
             "Claude Usage": "Использование Claude",
@@ -659,7 +701,13 @@ QtObject {
             "Thu": "Чт",
             "Fri": "Пт",
             "Sat": "Сб",
-            "Sun": "Вс"
+            "Sun": "Вс",
+            // --- panel indicators ---
+            "Panel indicators": "Индикаторы на панели",
+            "Choose which readouts each agent puts on the panel. Hiding them here does not affect the popup.": "Выберите, какие значения каждый агент показывает на панели. Скрытые здесь по-прежнему видны во всплывающем окне.",
+            "Session (5h)": "Сессия (5 ч)",
+            "Weekly (7d)": "Неделя (7 дн)",
+            "Daily": "За день"
         },
         "pl_PL": {
             "Claude Usage": "Użycie Claude",
@@ -737,7 +785,13 @@ QtObject {
             "Thu": "Czw",
             "Fri": "Pią",
             "Sat": "Sob",
-            "Sun": "Nie"
+            "Sun": "Nie",
+            // --- panel indicators ---
+            "Panel indicators": "Wskaźniki na panelu",
+            "Choose which readouts each agent puts on the panel. Hiding them here does not affect the popup.": "Wybierz, które wartości każdy agent pokazuje na panelu. Ukrycie ich tutaj nie wpływa na okno.",
+            "Session (5h)": "Sesja (5 godz)",
+            "Weekly (7d)": "Tygodniowo (7 dni)",
+            "Daily": "Dziennie"
         },
         "nl_NL": {
             "Claude Usage": "Claude Gebruik",
@@ -815,7 +869,13 @@ QtObject {
             "Thu": "do",
             "Fri": "vr",
             "Sat": "za",
-            "Sun": "zo"
+            "Sun": "zo",
+            // --- panel indicators ---
+            "Panel indicators": "Paneelindicatoren",
+            "Choose which readouts each agent puts on the panel. Hiding them here does not affect the popup.": "Kies welke waarden elke agent in het paneel toont. Hier verbergen heeft geen effect op de pop-up.",
+            "Session (5h)": "Sessie (5 u)",
+            "Weekly (7d)": "Wekelijks (7 d)",
+            "Daily": "Dagelijks"
         },
         "tr_TR": {
             "Claude Usage": "Claude Kullanımı",
@@ -893,7 +953,13 @@ QtObject {
             "Thu": "Per",
             "Fri": "Cum",
             "Sat": "Cmt",
-            "Sun": "Paz"
+            "Sun": "Paz",
+            // --- panel indicators ---
+            "Panel indicators": "Panel göstergeleri",
+            "Choose which readouts each agent puts on the panel. Hiding them here does not affect the popup.": "Her ajanın panelde hangi değerleri göstereceğini seç. Burada gizlemek açılır pencereyi etkilemez.",
+            "Session (5h)": "Oturum (5 sa)",
+            "Weekly (7d)": "Haftalık (7 g)",
+            "Daily": "Günlük"
         },
         "ja_JP": {
             "Claude Usage": "Claude 使用状況",
@@ -971,7 +1037,13 @@ QtObject {
             "Thu": "木",
             "Fri": "金",
             "Sat": "土",
-            "Sun": "日"
+            "Sun": "日",
+            // --- panel indicators ---
+            "Panel indicators": "パネルの表示項目",
+            "Choose which readouts each agent puts on the panel. Hiding them here does not affect the popup.": "各エージェントがパネルに表示する項目を選びます。ここで隠してもポップアップには影響しません。",
+            "Session (5h)": "セッション (5時間)",
+            "Weekly (7d)": "週次 (7日)",
+            "Daily": "日次"
         },
         "ko_KR": {
             "Claude Usage": "Claude 사용량",
@@ -1049,7 +1121,13 @@ QtObject {
             "Thu": "목",
             "Fri": "금",
             "Sat": "토",
-            "Sun": "일"
+            "Sun": "일",
+            // --- panel indicators ---
+            "Panel indicators": "패널 표시 항목",
+            "Choose which readouts each agent puts on the panel. Hiding them here does not affect the popup.": "각 에이전트가 패널에 표시할 항목을 선택합니다. 여기서 숨겨도 팝업에는 영향이 없습니다.",
+            "Session (5h)": "세션 (5시간)",
+            "Weekly (7d)": "주간 (7일)",
+            "Daily": "일간"
         },
         "zh_CN": {
             "Claude Usage": "Claude 使用情况",
@@ -1141,7 +1219,13 @@ QtObject {
             "Thu": "四",
             "Fri": "五",
             "Sat": "六",
-            "Sun": "日"
+            "Sun": "日",
+            // --- panel indicators ---
+            "Panel indicators": "面板指示项",
+            "Choose which readouts each agent puts on the panel. Hiding them here does not affect the popup.": "选择每个代理在面板上显示的项目。在此隐藏不影响弹出窗口。",
+            "Session (5h)": "会话 (5小时)",
+            "Weekly (7d)": "每周 (7天)",
+            "Daily": "每日"
         },
         "zh_TW": {
             "Claude Usage": "Claude 使用狀況",
@@ -1233,7 +1317,13 @@ QtObject {
             "Thu": "四",
             "Fri": "五",
             "Sat": "六",
-            "Sun": "日"
+            "Sun": "日",
+            // --- panel indicators ---
+            "Panel indicators": "面板指示項",
+            "Choose which readouts each agent puts on the panel. Hiding them here does not affect the popup.": "選擇每個代理在面板上顯示的項目。在此隱藏不影響彈出視窗。",
+            "Session (5h)": "工作階段 (5小時)",
+            "Weekly (7d)": "每週 (7天)",
+            "Daily": "每日"
         }
     })
 

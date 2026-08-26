@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 import { loadQmlJs } from "./_qmljs.mjs";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const {
-    usageColor, clampPercent, formatRemaining, COLOR, STATE
+    usageColor, clampPercent, formatRemaining, COLOR, STATE,
+    parseHiddenItems, isItemHidden, withItemHidden
 } = loadQmlJs(resolve(__dirname, "../contents/ui/lib/usage.js"));
 const Claude = loadQmlJs(resolve(__dirname, "../contents/ui/adapters/ClaudeAdapter.js"));
 
@@ -212,6 +213,64 @@ test("parseUsage 200 limits[] -> per-model breakdown from scope.model (Fable)", 
     assert.equal(m.models.length, 1);
     assert.equal(m.models[0].label, "Fable");
     assert.equal(m.models[0].percent, 9);
+});
+
+console.log("\n== panel item visibility ==");
+
+test("an empty hidden list hides nothing", () => {
+    const set = parseHiddenItems("");
+    assert.equal(isItemHidden(set, "claude", "session"), false);
+    assert.equal(isItemHidden(set, "claude", "pace"), false);
+    assert.deepEqual(parseHiddenItems(null), {});
+    assert.deepEqual(parseHiddenItems(undefined), {});
+});
+
+test("hidden tokens are matched per provider AND per key", () => {
+    const set = parseHiddenItems("claude:session,codex:pace");
+    assert.equal(isItemHidden(set, "claude", "session"), true);
+    assert.equal(isItemHidden(set, "codex", "pace"), true);
+    // same key, different provider -> still visible
+    assert.equal(isItemHidden(set, "codex", "session"), false);
+    assert.equal(isItemHidden(set, "claude", "pace"), false);
+});
+
+test("whitespace and empty tokens are tolerated", () => {
+    const set = parseHiddenItems(" claude:pace , , codex:primary ");
+    assert.equal(isItemHidden(set, "claude", "pace"), true);
+    assert.equal(isItemHidden(set, "codex", "primary"), true);
+    assert.equal(Object.keys(set).length, 2);
+});
+
+test("an unknown key is visible by default (never silently blank)", () => {
+    // Gemini's endpoint adapter names windows after the quota bucket, so keys
+    // we have no toggle for must keep showing.
+    const set = parseHiddenItems("claude:session");
+    assert.equal(isItemHidden(set, "gemini", "REQUESTS \u00b7 gemini-3.1-pro"), false);
+});
+
+test("withItemHidden adds, removes and normalizes", () => {
+    let cfg = withItemHidden("", "claude", "pace", true);
+    assert.equal(cfg, "claude:pace");
+    cfg = withItemHidden(cfg, "codex", "primary", true);
+    assert.equal(cfg, "claude:pace,codex:primary");   // sorted
+    cfg = withItemHidden(cfg, "claude", "pace", false);
+    assert.equal(cfg, "codex:primary");
+    cfg = withItemHidden(cfg, "codex", "primary", false);
+    assert.equal(cfg, "");
+});
+
+test("withItemHidden is idempotent and never duplicates", () => {
+    let cfg = withItemHidden("claude:pace", "claude", "pace", true);
+    assert.equal(cfg, "claude:pace");
+    cfg = withItemHidden("", "claude", "pace", false);
+    assert.equal(cfg, "");
+});
+
+test("makeWindow keeps spanHours 0 when the adapter cannot supply it", () => {
+    // Gemini's endpoint buckets carry no window length -> never pace-attributed
+    const w = loadQmlJs(resolve(__dirname, "../contents/ui/lib/usage.js"))
+        .makeWindow("k", "K", 10, "2026-08-29T12:00:00Z");
+    assert.equal(w.spanHours, 0);
 });
 
 console.log("\n" + passed + " passed");

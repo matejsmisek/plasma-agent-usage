@@ -34,6 +34,43 @@ var COLOR = {
     muted: "disabledTextColor"
 };
 
+// ---- panel item visibility ----
+// Which indicators appear on the panel is stored as one comma-separated list of
+// "<providerId>:<windowKey>" tokens naming the HIDDEN ones (e.g.
+// "claude:session,codex:pace"). Storing what is hidden rather than what is shown
+// means a window key we have never seen — Gemini's endpoint buckets are named
+// after the quota they came from — still shows up by default instead of
+// silently vanishing. "<providerId>:pace" covers the daily pace bar.
+
+function parseHiddenItems(text) {
+    var set = {};
+    var parts = String(text || "").split(",");
+    for (var i = 0; i < parts.length; i++) {
+        var token = parts[i].trim();
+        if (token.length > 0) set[token] = true;
+    }
+    return set;
+}
+
+function isItemHidden(set, providerId, key) {
+    if (!set || !providerId || !key) return false;
+    return set[String(providerId) + ":" + String(key)] === true;
+}
+
+// Add/remove one token and return the normalized comma list.
+function withItemHidden(text, providerId, key, hidden) {
+    var set = parseHiddenItems(text);
+    var token = String(providerId) + ":" + String(key);
+    if (hidden) set[token] = true;
+    else delete set[token];
+    var out = [];
+    for (var k in set) {
+        if (set.hasOwnProperty(k)) out.push(k);
+    }
+    out.sort();
+    return out.join(",");
+}
+
 function clampPercent(n) {
     var v = Number(n);
     if (isNaN(v)) return 0;

@@ -8,6 +8,7 @@ import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kcmutils as KCM
+import "lib/usage.js" as Usage
 
 KCM.SimpleKCM {
     id: configPage
@@ -26,6 +27,7 @@ KCM.SimpleKCM {
     property bool cfg_enablePace
     property bool cfg_showPaceInPanel
     property string cfg_paceWorkDays
+    property string cfg_panelHiddenItems
 
     Translations {
         id: trans
@@ -46,6 +48,35 @@ KCM.SimpleKCM {
         "Русский", "Polski", "Nederlands", "Türkçe",
         "日本語", "한국어", "简体中文", "繁體中文"
     ]
+
+    // Which indicators each agent can put on the panel. Keys are the window keys
+    // the adapters emit (plus the synthetic "pace"); labels are what the user
+    // sees. Gemini's window is 24h, below the pace threshold, so it has no
+    // "Today" entry.
+    readonly property var panelAgents: [
+        { id: "claude", name: tr("Claude"), items: [
+            { key: "session", label: tr("Session (5h)") },
+            { key: "weekly",  label: tr("Weekly (7d)") },
+            { key: "pace",    label: tr("Today") }
+        ]},
+        { id: "codex", name: tr("Codex"), items: [
+            { key: "primary",   label: tr("Session (5h)") },
+            { key: "secondary", label: tr("Weekly (7d)") },
+            { key: "pace",      label: tr("Today") }
+        ]},
+        { id: "gemini", name: tr("Gemini"), items: [
+            { key: "daily", label: tr("Daily") }
+        ]}
+    ]
+
+    // Checked = shown. The config stores the hidden ones, so these invert.
+    function panelItemShown(pid, key) {
+        return !Usage.isItemHidden(Usage.parseHiddenItems(cfg_panelHiddenItems), pid, key)
+    }
+    function setPanelItemShown(pid, key, shown) {
+        var next = Usage.withItemHidden(cfg_panelHiddenItems, pid, key, !shown)
+        if (next !== cfg_panelHiddenItems) cfg_panelHiddenItems = next
+    }
 
     // Mask index (JS Date.getDay(): 0=Sun) in the order the checkboxes are shown.
     readonly property var workDayOrder: [1, 2, 3, 4, 5, 6, 0]
@@ -244,6 +275,50 @@ KCM.SimpleKCM {
             onCurrentIndexChanged: {
                 var styles = ["text", "circular", "bar"]
                 cfg_panelStyle = styles[currentIndex]
+            }
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: tr("Panel indicators")
+        }
+
+        QQC2.Label {
+            text: tr("Choose which readouts each agent puts on the panel. Hiding them here does not affect the popup.")
+            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+            color: Kirigami.Theme.disabledTextColor
+            Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 22
+            wrapMode: Text.WordWrap
+        }
+
+        Repeater {
+            model: configPage.panelAgents
+
+            delegate: RowLayout {
+                id: agentRow
+                required property var modelData
+                Kirigami.FormData.label: agentRow.modelData.name + ":"
+                spacing: Kirigami.Units.smallSpacing
+
+                Repeater {
+                    model: agentRow.modelData.items
+
+                    // Addressed through agentRow's id rather than the parent
+                    // chain: a Repeater parents its delegates to the Repeater's
+                    // parent, so `parent` here is already the RowLayout.
+                    delegate: QQC2.CheckBox {
+                        required property var modelData
+                        text: modelData.label
+                        // The pace toggles are meaningless while the feature or
+                        // its panel display is switched off entirely.
+                        enabled: modelData.key !== "pace"
+                            || (cfg_enablePace && cfg_showPaceInPanel)
+                        checked: configPage.panelItemShown(agentRow.modelData.id, modelData.key)
+                        onToggled: configPage.setPanelItemShown(
+                            agentRow.modelData.id, modelData.key, checked)
+                    }
+                }
             }
         }
 
