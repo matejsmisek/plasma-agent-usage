@@ -282,14 +282,17 @@ Item {
             }
         }
 
-        controller._patchModel({
-            pace: Pace.compute({
-                windows: m.windows,
-                workDays: controller.paceWorkDays,
-                history: d.paceHistory,
-                nowMs: Date.now()
-            })
+        // Only reassign the model when the pace actually moved: this runs every
+        // minute, and each patch re-binds the whole panel and popup.
+        var pace = Pace.compute({
+            windows: m.windows,
+            workDays: controller.paceWorkDays,
+            history: d.paceHistory,
+            nowMs: Date.now()
         })
+        if (JSON.stringify(pace) !== JSON.stringify(m.pace || null)) {
+            controller._patchModel({ pace: pace })
+        }
         return dirty
     }
 
