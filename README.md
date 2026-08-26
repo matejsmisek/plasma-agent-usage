@@ -57,9 +57,20 @@ is), and a per‑working‑day strip of what each day actually consumed. That st
 comes from locally recorded samples, so it fills in as the widget runs — days
 before you installed it show as `?`.
 
-Colours: the bar is *highlight* while today's slice is unfinished, *green* once
-it is full, and warns (*yellow* → *red*) when you are running a full day, then
-two days, ahead of the ramp and will hit the weekly wall before Friday.
+Colours are banded by the two landmarks on the bar itself — the nominal‑day tick
+and the full allocation:
+
+| fill | colour | meaning |
+|---|---|---|
+| below the tick | **yellow** | not even a nominal day's worth done |
+| tick → 100% | **green** | a full day done, up to back on schedule |
+| above 100% | **red** | past today's whole allocation |
+
+Rest days are grey. The bands are measured against *today's* slice, so the same
+weekly percentage reads differently on Monday than on Friday. Note that a day
+which *starts* on schedule has a slice exactly one nominal day long — the tick
+lands on 100% and the green band narrows to that point, so such a day reads
+yellow until its allocation is met and red once it is exceeded.
 
 Configure it under **Daily pace** in the widget settings — turn it off, hide it
 from the panel while keeping it in the popup, or pick which days count as

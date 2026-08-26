@@ -433,32 +433,66 @@ test("the strip reports real per-day consumption once history exists", () => {
 
 console.log("\n== colors ==");
 
-test("an unfinished working day is 'in progress', not a warning", () => {
-    const p = Pace.compute({ windows: [weeklyWindow(26)], workDays: "0111110",
-                             history: null, nowMs: at("2026-08-26T10:00:00+02:00") });
-    assert.equal(Pace.paceColor(p), Usage.COLOR.info);
+// Bands are relative to today's slice: below the nominal-day tick is warn,
+// from the tick up to the full allocation is ok, past the allocation is danger.
+
+test("behind: below the tick is warn, tick..100 is ok, past 100 is danger", () => {
+    // Mon closed at 15 (target 20) -> Tue spans 15..40, tick at 20/25 = 80%
+    let h = Pace.updateHistory(null, "k", 15, at("2026-08-24T23:00:00+02:00"));
+    h = Pace.updateHistory(h, "k", 15, at("2026-08-25T08:00:00+02:00"));
+    const colorAt = (pct) => Pace.paceColor(Pace.compute({
+        windows: [weeklyWindow(pct)], workDays: "0111110",
+        history: h, nowMs: at("2026-08-25T16:00:00+02:00") }));
+
+    assert.equal(colorAt(15), Usage.COLOR.warn);    //   0% of the bar
+    assert.equal(colorAt(25), Usage.COLOR.warn);    //  40%, below the tick
+    assert.equal(colorAt(34), Usage.COLOR.warn);    //  76%, still below
+    assert.equal(colorAt(35), Usage.COLOR.ok);      //  80%, exactly the tick
+    assert.equal(colorAt(38), Usage.COLOR.ok);      //  92%
+    assert.equal(colorAt(40), Usage.COLOR.ok);      // 100%, back on schedule
+    assert.equal(colorAt(41), Usage.COLOR.danger);  // past today's allocation
+    assert.equal(colorAt(60), Usage.COLOR.danger);
 });
 
-test("a filled slice goes positive", () => {
-    let h = Pace.updateHistory(null, "k", 40, at("2026-08-26T00:05:00+02:00"));
-    const p = Pace.compute({ windows: [weeklyWindow(60)], workDays: "0111110",
-                             history: h, nowMs: at("2026-08-26T18:00:00+02:00") });
+test("the tick is exactly where warn becomes ok", () => {
+    let h = Pace.updateHistory(null, "k", 15, at("2026-08-24T23:00:00+02:00"));
+    h = Pace.updateHistory(h, "k", 15, at("2026-08-25T08:00:00+02:00"));
+    const p = Pace.compute({ windows: [weeklyWindow(35)], workDays: "0111110",
+                             history: h, nowMs: at("2026-08-25T16:00:00+02:00") });
+    near(p.nominalMark, 80);
+    near(p.dayPercent, 80);
     assert.equal(Pace.paceColor(p), Usage.COLOR.ok);
 });
 
-test("burning a day ahead warns, two days ahead is danger", () => {
-    // Wednesday's ceiling is 60pp and a nominal day is 20pp, so 80% weekly is
-    // one full day ahead of the ramp and 100% is two.
-    const one = (pct, when) => Pace.paceColor(Pace.compute({
+test("a day that starts on schedule collapses the ok band to its allocation", () => {
+    // floor == prevTarget, so the slice IS one nominal day and the tick is at 100
+    let h = Pace.updateHistory(null, "k", 40, at("2026-08-26T00:05:00+02:00"));
+    const colorAt = (pct) => Pace.paceColor(Pace.compute({
+        windows: [weeklyWindow(pct)], workDays: "0111110",
+        history: h, nowMs: at("2026-08-26T16:00:00+02:00") }));
+    assert.equal(colorAt(40), Usage.COLOR.warn);    //   0%
+    assert.equal(colorAt(50), Usage.COLOR.warn);    //  50%
+    assert.equal(colorAt(59), Usage.COLOR.warn);    //  95%
+    assert.equal(colorAt(60), Usage.COLOR.ok);      // 100%, allocation met
+    assert.equal(colorAt(62), Usage.COLOR.danger);  // over-spent
+});
+
+test("overshooting far is danger, not wrapped back to ok", () => {
+    let h = Pace.updateHistory(null, "k", 40, at("2026-08-26T00:05:00+02:00"));
+    const p = Pace.compute({ windows: [weeklyWindow(100)], workDays: "0111110",
+                             history: h, nowMs: at("2026-08-26T18:00:00+02:00") });
+    assert.ok(p.dayPercent > 100);
+    assert.equal(p.dayFill, 100);
+    assert.equal(Pace.paceColor(p), Usage.COLOR.danger);
+});
+
+test("colors are judged per day, so the same weekly % reads differently", () => {
+    const colorOn = (pct, when) => Pace.paceColor(Pace.compute({
         windows: [weeklyWindow(pct)], workDays: "0111110",
         history: null, nowMs: at(when) }));
-    assert.equal(one(50, "2026-08-26T18:00:00+02:00"), Usage.COLOR.info);
-    assert.equal(one(80, "2026-08-26T18:00:00+02:00"), Usage.COLOR.warn);
-    assert.equal(one(95, "2026-08-26T18:00:00+02:00"), Usage.COLOR.warn);
-    assert.equal(one(100, "2026-08-26T18:00:00+02:00"), Usage.COLOR.danger);
-    // Monday's ceiling is 20pp, so the escalation happens far earlier
-    assert.equal(one(40, "2026-08-24T18:00:00+02:00"), Usage.COLOR.warn);
-    assert.equal(one(60, "2026-08-24T18:00:00+02:00"), Usage.COLOR.danger);
+    // 40% weekly: two days' budget already spent on Monday, but a shortfall by Friday
+    assert.equal(colorOn(40, "2026-08-24T18:00:00+02:00"), Usage.COLOR.danger);
+    assert.equal(colorOn(40, "2026-08-28T18:00:00+02:00"), Usage.COLOR.warn);
 });
 
 test("rest days and missing pace are muted", () => {

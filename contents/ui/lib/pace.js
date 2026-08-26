@@ -41,6 +41,9 @@ var DEFAULT_WORK_DAYS = "0111110";
 // noise and server rounding don't flip the status back and forth.
 var EPS_PP = 0.5;
 
+// The same idea in bar-fill percent, for the color bands.
+var EPS_BAR = 0.5;
+
 var WEEKDAY_KEYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 // "0111110" -> [false, true, true, true, true, true, false]
@@ -373,17 +376,26 @@ function compute(opts) {
 }
 
 // Semantic color name for the pace bar (resolved to a Kirigami theme color by
-// the QML components). "In progress" is the highlight color rather than a
-// usage color, because filling this bar is the goal, not the danger.
+// the QML components). Banded by the two landmarks already drawn on the bar:
+//
+//   fill < nominalMark            -> warn    (not even a nominal day done)
+//   nominalMark <= fill <= 100    -> ok      (a full day done, up to on schedule)
+//   fill > 100                    -> danger  (past today's whole allocation)
+//
+// NOTE the bands are measured against today's slice, not against the week, so
+// the same weekly percentage reads differently on Monday than on Friday.
+//
+// When the day STARTS on schedule the slice is exactly one nominal day, so
+// nominalMark lands on 100 and the middle band collapses to a point: such a day
+// reads warn until its allocation is met and danger once it is exceeded.
 function paceColor(pace) {
     if (!pace) return Usage.COLOR.muted;
+    // A rest day has no allocation, so there is nothing to judge it against.
     if (!pace.isWorkDay) return Usage.COLOR.muted;
-    var share = pace.avgSharePp > 0 ? pace.avgSharePp : 20;
-    var over = pace.weeklyPercent - pace.ceiling;
-    // Boundaries escalate: being exactly two nominal days ahead of the ramp
-    // already means the week runs dry before Friday.
-    if (over >= 2 * share) return Usage.COLOR.danger;
-    if (over >= share) return Usage.COLOR.warn;
-    if (pace.dayPercent >= 100) return Usage.COLOR.ok;
-    return Usage.COLOR.info;
+
+    var mark = (typeof pace.nominalMark === "number") ? pace.nominalMark : 100;
+    // Tolerance so float noise at the boundary cannot flicker the color.
+    if (pace.dayPercent > 100 + EPS_BAR) return Usage.COLOR.danger;
+    if (pace.dayPercent >= mark - EPS_BAR) return Usage.COLOR.ok;
+    return Usage.COLOR.warn;
 }
