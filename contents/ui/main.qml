@@ -101,11 +101,16 @@ PlasmoidItem {
     readonly property string geminiScriptPath:
         Qt.resolvedUrl("../code/gemini_count.py").toString().replace("file://", "")
 
+    // Single mirror of the on-disk cache, shared by every controller: each one
+    // rewrites the whole file, so they must agree on its contents.
+    readonly property var cacheStore: ({})
+
     // ---- Controllers (one per enabled provider) ----
     // This Spec ships the Claude, Codex and Gemini adapters.
 
     ProviderController {
         id: claudeController
+        cacheStore: root.cacheStore
         adapter: root.claudeAdapter
         config: ({
             refreshInterval: Plasmoid.configuration.refreshInterval || 5,
@@ -118,6 +123,7 @@ PlasmoidItem {
 
     ProviderController {
         id: codexController
+        cacheStore: root.cacheStore
         adapter: root.codexAdapter
         config: ({
             refreshInterval: Plasmoid.configuration.refreshInterval || 5,
@@ -129,6 +135,7 @@ PlasmoidItem {
 
     ProviderController {
         id: geminiController
+        cacheStore: root.cacheStore
         // Opt-in: when geminiUseEndpoint is true use the official endpoint adapter,
         // otherwise the default local adapter (Spec 3). Default is local.
         adapter: Plasmoid.configuration.geminiUseEndpoint

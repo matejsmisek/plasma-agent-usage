@@ -52,6 +52,8 @@ Item {
         property var paceHistory: null
         property bool paceLoaded: false   // persisted history restored (or known absent)
         property bool pacePending: false  // a sample arrived before that happened
+        // Used only when no shared cacheStore was injected.
+        property var ownCacheStore: ({})
         property double lastFetchTime: 0
         property double lastSuccessTime: 0
         property int rateLimitRetryCount: 0
@@ -343,15 +345,26 @@ Item {
         cacheWriter.connectSource("mkdir -p $(dirname " + controller.cachePath + ") && printf '%s' '" + full + "' > " + controller.cachePath)
     }
 
-    // In-memory mirror of the whole cache file (per-provider keyed)
-    property var _cacheMemory: ({})
+    // Mirror of the whole cache file, keyed by provider id. Every controller
+    // rewrites the ENTIRE file, so this object MUST be shared between them —
+    // with one mirror each, the last writer reverts every other provider to
+    // whatever that writer saw at startup. Injected by main.qml; the fallback
+    // keeps a lone controller (and the tests) working.
+    property var cacheStore: null
+    readonly property var _cacheMemory: cacheStore ? cacheStore : d.ownCacheStore
 
     function _onCacheLoaded(stdout) {
         var rec = null
         try {
             if (stdout.length > 2) {
-                var all = JSON.parse(stdout)
-                controller._cacheMemory = all || {}
+                var all = JSON.parse(stdout) || {}
+                // Merge, never replace: another controller may already have
+                // written a fresher record into the shared store while this
+                // read was in flight, and it must not be reverted to the file.
+                var store = controller._cacheMemory
+                for (var k in all) {
+                    if (all.hasOwnProperty(k) && !store.hasOwnProperty(k)) store[k] = all[k]
+                }
                 rec = all[controller.adapter ? controller.adapter.id : ""] || null
             }
         } catch (e) {
