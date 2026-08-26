@@ -23,6 +23,9 @@ KCM.SimpleKCM {
     property bool cfg_showIcon
     property string cfg_panelStyle
     property double cfg_backgroundOpacity
+    property bool cfg_enablePace
+    property bool cfg_showPaceInPanel
+    property string cfg_paceWorkDays
 
     Translations {
         id: trans
@@ -43,6 +46,31 @@ KCM.SimpleKCM {
         "Русский", "Polski", "Nederlands", "Türkçe",
         "日本語", "한국어", "简体中文", "繁體中文"
     ]
+
+    // Mask index (JS Date.getDay(): 0=Sun) in the order the checkboxes are shown.
+    readonly property var workDayOrder: [1, 2, 3, 4, 5, 6, 0]
+    readonly property var workDayLabels: [
+        tr("Mon"), tr("Tue"), tr("Wed"), tr("Thu"), tr("Fri"), tr("Sat"), tr("Sun")
+    ]
+
+    function workDayEnabled(dow) {
+        var mask = cfg_paceWorkDays && cfg_paceWorkDays.length === 7
+            ? cfg_paceWorkDays : "0111110"
+        return mask.charAt(dow) === "1"
+    }
+
+    function setWorkDay(dow, on) {
+        var mask = cfg_paceWorkDays && cfg_paceWorkDays.length === 7
+            ? cfg_paceWorkDays : "0111110"
+        if ((mask.charAt(dow) === "1") === on) return
+        cfg_paceWorkDays = mask.substring(0, dow) + (on ? "1" : "0") + mask.substring(dow + 1)
+    }
+
+    readonly property int workDayCount: {
+        var n = 0
+        for (var i = 0; i < 7; i++) if (workDayEnabled(i)) n++
+        return n
+    }
 
     Kirigami.FormLayout {
         QQC2.ComboBox {
@@ -120,6 +148,74 @@ KCM.SimpleKCM {
             text: cfg_geminiProject
             onTextChanged: cfg_geminiProject = text
             Layout.preferredWidth: Kirigami.Units.gridUnit * 14
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: tr("Daily pace")
+        }
+
+        QQC2.CheckBox {
+            id: paceCheck
+            Kirigami.FormData.label: tr("Daily pace:")
+            text: tr("Split the weekly limit across working days")
+            checked: cfg_enablePace
+            onCheckedChanged: cfg_enablePace = checked
+        }
+
+        QQC2.Label {
+            visible: paceCheck.checked
+            text: tr("Each working day gets an equal share of the weekly limit. The loader shows how much of TODAY's share you have used; fill it and you are back on schedule.")
+            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+            color: Kirigami.Theme.disabledTextColor
+            Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 22
+            wrapMode: Text.WordWrap
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: tr("Show on panel:")
+            visible: paceCheck.checked
+            text: tr("Daily pace loader")
+            checked: cfg_showPaceInPanel
+            onCheckedChanged: cfg_showPaceInPanel = checked
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: tr("Working days:")
+            visible: paceCheck.checked
+            spacing: Kirigami.Units.smallSpacing
+
+            Repeater {
+                model: 7
+                delegate: QQC2.CheckBox {
+                    required property int index
+                    text: configPage.workDayLabels[index]
+                    checked: configPage.workDayEnabled(configPage.workDayOrder[index])
+                    onToggled: configPage.setWorkDay(configPage.workDayOrder[index], checked)
+                }
+            }
+        }
+
+        QQC2.Label {
+            visible: paceCheck.checked && configPage.workDayCount > 0
+            text: configPage.workDayCount === 1
+                ? tr("One working day carries the whole weekly limit.")
+                : tr("Share per working day:") + " "
+                  + (Math.round(1000 / configPage.workDayCount) / 10) + "pp"
+            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+            color: Kirigami.Theme.disabledTextColor
+            Layout.fillWidth: true
+        }
+
+        QQC2.Label {
+            visible: paceCheck.checked && configPage.workDayCount === 0
+            text: "⚠ " + tr("Pick at least one working day, otherwise there is no share to track.")
+            color: Kirigami.Theme.negativeTextColor
+            font.italic: true
+            Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 22
+            wrapMode: Text.WordWrap
         }
 
         Kirigami.Separator {

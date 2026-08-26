@@ -21,6 +21,7 @@ import "adapters/CodexAdapter.js" as CodexAdapter
 import "adapters/GeminiAdapter.js" as GeminiAdapter
 import "adapters/GeminiEndpointAdapter.js" as GeminiEndpointAdapter
 import "lib/usage.js" as Usage
+import "lib/pace.js" as Pace
 
 PlasmoidItem {
     id: root
@@ -33,6 +34,13 @@ PlasmoidItem {
 
     readonly property bool isVerticalLayout: Plasmoid.configuration.panelLayout === "vertical"
     property string lastUpdate: ""
+
+    // ---- daily pace settings (shared by every provider) ----
+    readonly property bool paceEnabled: Plasmoid.configuration.enablePace !== false
+    readonly property string paceWorkDays:
+        Plasmoid.configuration.paceWorkDays || Pace.DEFAULT_WORK_DAYS
+    readonly property bool paceOnPanel: root.paceEnabled
+        && Plasmoid.configuration.showPaceInPanel !== false
 
     // Detected Claude Code version -> user agent (passed to adapters that want it)
     property string userAgent: ""
@@ -99,7 +107,11 @@ PlasmoidItem {
     ProviderController {
         id: claudeController
         adapter: root.claudeAdapter
-        config: ({ refreshInterval: Plasmoid.configuration.refreshInterval || 5 })
+        config: ({
+            refreshInterval: Plasmoid.configuration.refreshInterval || 5,
+            paceEnabled: root.paceEnabled,
+            paceWorkDays: root.paceWorkDays
+        })
         userAgent: root.userAgent
         onModelChanged: root._refreshLastUpdate()
     }
@@ -107,7 +119,11 @@ PlasmoidItem {
     ProviderController {
         id: codexController
         adapter: root.codexAdapter
-        config: ({ refreshInterval: Plasmoid.configuration.refreshInterval || 5 })
+        config: ({
+            refreshInterval: Plasmoid.configuration.refreshInterval || 5,
+            paceEnabled: root.paceEnabled,
+            paceWorkDays: root.paceWorkDays
+        })
         onModelChanged: root._refreshLastUpdate()
     }
 
@@ -120,7 +136,9 @@ PlasmoidItem {
         config: ({
             refreshInterval: Plasmoid.configuration.refreshInterval || 5,
             scriptPath: root.geminiScriptPath,
-            geminiProject: Plasmoid.configuration.geminiProject || ""
+            geminiProject: Plasmoid.configuration.geminiProject || "",
+            paceEnabled: root.paceEnabled,
+            paceWorkDays: root.paceWorkDays
         })
         onModelChanged: root._refreshLastUpdate()
     }
@@ -288,6 +306,7 @@ PlasmoidItem {
                         panelStyle: Plasmoid.configuration.panelStyle || "text"
                         showIcon: Plasmoid.configuration.showIcon !== false
                         vertical: root.isVerticalLayout
+                        showPace: root.paceOnPanel
                         iconPath: root.iconPathFor(panelCell.modelData)
                     }
                 }
@@ -351,6 +370,7 @@ PlasmoidItem {
                         Layout.fillWidth: true
                         model: popupCell.modelData.model
                         iconPath: root.iconPathFor(popupCell.modelData)
+                        showPace: root.paceEnabled
                         trFn: root.tr
                         onLoginRequested: root.launchProvider(popupCell.modelData.model ? popupCell.modelData.model.id : "claude")
                     }
@@ -429,14 +449,30 @@ PlasmoidItem {
     Plasmoid.icon: "agent-usage-widget"
     toolTipMainText: root.tr("Agent Usage")
     toolTipSubText: {
-        var parts = []
+        var lines = []
         for (var i = 0; i < root.panelControllers.length; i++) {
             var m = root.panelControllers[i].model
             if (!m || !m.windows || m.windows.length === 0) continue
-            var name = m.displayName || m.id
-            parts.push(name + " " + Math.round(m.windows[0].percent) + "%")
+            var parts = [(m.displayName || m.id) + " " + Math.round(m.windows[0].percent) + "%"]
+            var p = m.pace
+            if (p) {
+                if (!p.isWorkDay) {
+                    parts.push(root.tr("Rest day"))
+                } else {
+                    parts.push(root.tr("Today") + " " + Math.round(p.dayPercent) + "%")
+                }
+                if (p.status === "behind") {
+                    parts.push(root.tr("Behind by") + " " + Math.round(p.deficitPp) + "pp")
+                } else if (p.status === "ahead") {
+                    parts.push(root.tr("Ahead of schedule by") + " "
+                        + Math.round(p.weeklyPercent - p.ceiling) + "pp")
+                } else {
+                    parts.push(root.tr("On schedule"))
+                }
+            }
+            lines.push(parts.join(" · "))
         }
-        return parts.length > 0 ? parts.join(" · ") : root.tr("No usage data")
+        return lines.length > 0 ? lines.join("\n") : root.tr("No usage data")
     }
 
     Component.onCompleted: {

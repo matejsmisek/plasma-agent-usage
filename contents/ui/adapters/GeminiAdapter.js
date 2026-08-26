@@ -91,7 +91,7 @@ function parseUsage(httpStatus, responseText, getHeader, credState) {
     var percent = limit > 0 ? (used / limit) * 100 : 0;
 
     var windows = [
-        Usage.makeWindow("daily", "Daily (requests)", percent, data.resetAt || null)
+        Usage.makeWindow("daily", "Daily (requests)", percent, data.resetAt || null, "", 24)
     ];
 
     return Usage.makeModel(id, Object.assign({}, base, {

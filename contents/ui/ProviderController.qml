@@ -18,6 +18,7 @@
 import QtQuick
 import org.kde.plasma.plasma5support as Plasma5Support
 import "lib/usage.js" as Usage
+import "lib/pace.js" as Pace
 
 Item {
     id: controller
@@ -46,6 +47,11 @@ Item {
             : Usage.makeModel("unknown", { state: Usage.STATE.loading })
 
         property var credState: null
+        // Daily-pace history: { windowKey, days: {...}, last: {...} } (see lib/pace.js).
+        // Persisted inside the shared cache file so day boundaries survive restarts.
+        property var paceHistory: null
+        property bool paceLoaded: false   // persisted history restored (or known absent)
+        property bool pacePending: false  // a sample arrived before that happened
         property double lastFetchTime: 0
         property double lastSuccessTime: 0
         property int rateLimitRetryCount: 0
@@ -201,7 +207,10 @@ Item {
             m.lastSuccess = d.lastSuccessTime
             m.isStale = false
             d.model = m
-            controller._saveCache(m)
+            // Fold this observation into the pace history, then attach the
+            // derived pace object to the model (patches d.model again).
+            controller._recomputePace(true)
+            controller._saveCache(d.model)
         } else if (m.state === Usage.STATE.rateLimited) {
             d.rateLimitRetryCount++
             if (m.retryAfter && m.retryAfter > 0) d.rateLimitRetryMs = m.retryAfter * 1000
@@ -216,6 +225,101 @@ Item {
         }
     }
 
+    // ---------- daily pace ----------
+
+    readonly property bool paceEnabled: !(controller.config && controller.config.paceEnabled === false)
+    readonly property string paceWorkDays:
+        (controller.config && controller.config.paceWorkDays) || Pace.DEFAULT_WORK_DAYS
+
+    // Opened once the persisted history has been restored (or found absent);
+    // any sample that arrived earlier is replayed now.
+    function _openPaceGate() {
+        if (d.paceLoaded) return
+        d.paceLoaded = true
+        if (d.pacePending) {
+            d.pacePending = false
+            if (controller._recomputePace(true) && d.model
+                    && d.model.state === Usage.STATE.ok) {
+                controller._saveCache(d.model)
+            }
+        }
+    }
+
+    // Recompute the pace object hanging off the model.
+    //   sample = true  -> also fold the current window percentage into the
+    //                     history (a real observation, or a day rollover)
+    //   sample = false -> pure recompute (clock moved, config changed)
+    // Returns true when the persisted history changed and the caller should
+    // write the cache file.
+    function _recomputePace(sample) {
+        var m = d.model
+        if (!controller.paceEnabled) {
+            if (m && m.pace) controller._patchModel({ pace: null })
+            return false
+        }
+        if (!m || !m.windows || m.windows.length === 0) return false
+
+        var win = Pace.pickWindow(m.windows)
+        if (!win) {
+            // Provider has no window long enough to split across days.
+            if (m.pace) controller._patchModel({ pace: null })
+            return false
+        }
+
+        var dirty = false
+        if (sample) {
+            if (!d.paceLoaded) {
+                d.pacePending = true
+                return false
+            }
+            var next = Pace.updateHistory(d.paceHistory, Pace.windowKeyFor(win),
+                                          win.percent, Date.now())
+            if (JSON.stringify(next) !== JSON.stringify(d.paceHistory)) {
+                d.paceHistory = next
+                dirty = true
+            }
+        }
+
+        controller._patchModel({
+            pace: Pace.compute({
+                windows: m.windows,
+                workDays: controller.paceWorkDays,
+                history: d.paceHistory,
+                nowMs: Date.now()
+            })
+        })
+        return dirty
+    }
+
+    // Roll the day over and refresh "resets in" without waiting for a fetch.
+    // Sampling here is deliberate: at midnight the last known percentage is
+    // exactly what should be recorded as the new day's opening value.
+    Timer {
+        interval: 60000
+        running: true
+        repeat: true
+        onTriggered: {
+            if (d.lastSuccessTime <= 0) return
+            if (controller._recomputePace(true) && d.model
+                    && d.model.state === Usage.STATE.ok) {
+                controller._saveCache(d.model)
+            }
+        }
+    }
+
+    // Config changes (work days, feature toggle) must not wait for a fetch.
+    onPaceEnabledChanged: controller._recomputePace(false)
+    onPaceWorkDaysChanged: controller._recomputePace(false)
+
+    // Safety net: if the cache DataSource never reports back, don't strand the
+    // pace feature waiting for a gate that will never open.
+    Timer {
+        interval: 5000
+        running: !d.paceLoaded
+        repeat: false
+        onTriggered: controller._openPaceGate()
+    }
+
     // ---------- cache ----------
 
     function _saveCache(m) {
@@ -227,6 +331,7 @@ Item {
             source: m.source,
             windows: m.windows,
             models: m.models,
+            pace: d.paceHistory,
             timestamp: Date.now()
         }
         // Merge into the multi-provider cache file under this provider's id.
@@ -242,29 +347,41 @@ Item {
     property var _cacheMemory: ({})
 
     function _onCacheLoaded(stdout) {
-        if (stdout.length <= 2) return
+        var rec = null
         try {
-            var all = JSON.parse(stdout)
-            controller._cacheMemory = all || {}
-            var pid = controller.adapter ? controller.adapter.id : ""
-            var rec = all[pid]
-            if (!rec) return
-            var age = Date.now() - (rec.timestamp || 0)
-            if (age >= 86400000) return  // > 24h, ignore
-            // Only seed if we don't already have fresh data
-            if (d.lastSuccessTime > 0) return
-            d.lastSuccessTime = rec.timestamp || 0
-            controller._patchModel({
-                plan: rec.plan || "",
-                windows: rec.windows || [],
-                models: rec.models || [],
-                state: d.model.state === Usage.STATE.loading ? Usage.STATE.ok : d.model.state,
-                lastSuccess: rec.timestamp || 0,
-                isStale: age > controller.staleThresholdMs
-            })
+            if (stdout.length > 2) {
+                var all = JSON.parse(stdout)
+                controller._cacheMemory = all || {}
+                rec = all[controller.adapter ? controller.adapter.id : ""] || null
+            }
         } catch (e) {
-            // ignore cache parse errors
+            rec = null  // ignore cache parse errors
         }
+
+        // Restore the pace history BEFORE opening the gate: opening it replays a
+        // sample that arrived while the read was in flight, and that replay must
+        // see the persisted opening values. The history is keyed by window and
+        // self-invalidates, so it is restored regardless of the 24h cutoff.
+        if (rec && rec.pace) d.paceHistory = rec.pace
+        controller._openPaceGate()
+
+        if (!rec) return
+        var age = Date.now() - (rec.timestamp || 0)
+        if (age >= 86400000) return  // > 24h, ignore
+        // Only seed if we don't already have fresh data
+        if (d.lastSuccessTime > 0) return
+        d.lastSuccessTime = rec.timestamp || 0
+        controller._patchModel({
+            plan: rec.plan || "",
+            windows: rec.windows || [],
+            models: rec.models || [],
+            state: d.model.state === Usage.STATE.loading ? Usage.STATE.ok : d.model.state,
+            lastSuccess: rec.timestamp || 0,
+            isStale: age > controller.staleThresholdMs
+        })
+        // Cached windows are enough to render the pace bar right away, so the
+        // panel isn't blank until the first network round-trip lands.
+        controller._recomputePace(false)
     }
 
     function loadCache() {

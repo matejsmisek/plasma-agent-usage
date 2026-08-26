@@ -27,7 +27,11 @@ var STATE = {
 var COLOR = {
     ok: "positiveTextColor",
     warn: "neutralTextColor",
-    danger: "negativeTextColor"
+    danger: "negativeTextColor",
+    // "work in progress" / "nothing allocated" — used by the daily pace bar,
+    // where a full bar is the goal rather than a warning.
+    info: "highlightColor",
+    muted: "disabledTextColor"
 };
 
 function clampPercent(n) {
@@ -47,14 +51,19 @@ function usageColor(percent) {
     return COLOR.danger;
 }
 
-// makeWindow(key, label, percent, resetAtIso, resetLabel?)
-function makeWindow(key, label, percent, resetAtIso, resetLabel) {
+// makeWindow(key, label, percent, resetAtIso, resetLabel?, spanHours?)
+// spanHours is the window's total length (5 for Claude's session, 168 for its
+// weekly limit). pace.js uses it to find the window worth splitting across days
+// and to derive the window's start from resets_at; 0 means "unknown".
+function makeWindow(key, label, percent, resetAtIso, resetLabel, spanHours) {
+    var span = Number(spanHours);
     return {
         key: key,
         label: label,
         percent: clampPercent(percent),
         resetAt: resetAtIso || null,
-        resetLabel: resetLabel || ""
+        resetLabel: resetLabel || "",
+        spanHours: (isNaN(span) || span <= 0) ? 0 : span
     };
 }
 

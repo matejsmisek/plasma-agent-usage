@@ -112,11 +112,14 @@ function buildXhr(credState, config) {
 // build a window from a raw window object; returns null if missing
 function windowFrom(key, raw) {
     if (!raw || typeof raw !== "object") return null;
+    var spanSec = Number(raw.limit_window_seconds);
     return Usage.makeWindow(
         key,
         labelFor(raw.limit_window_seconds),
         raw.used_percent || 0,
-        isoFromEpochSec(raw.reset_at)
+        isoFromEpochSec(raw.reset_at),
+        "",
+        (isNaN(spanSec) || spanSec <= 0) ? 0 : spanSec / 3600
     );
 }
 

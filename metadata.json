@@ -4,17 +4,20 @@
     "Authors": [
       {
         "Name": "Chris"
+      },
+      {
+        "Name": "Matej Smisek"
       }
     ],
     "Category": "System Information",
-    "Description": "Display Claude Code, OpenAI Codex, and Google Gemini CLI usage (session & weekly limits) in your panel.",
+    "Description": "Display Claude Code, OpenAI Codex, and Google Gemini CLI usage (session & weekly limits) in your panel, with a daily pace loader that splits the weekly limit across your working days.",
     "EnabledByDefault": true,
     "Icon": "agent-usage-widget",
     "Id": "org.kde.plasma.agentusage",
     "License": "GPL-3.0-or-later",
     "Name": "Agent Usage",
-    "Version": "1.0.1",
-    "Website": "https://github.com/cygmris/plasma-agent-usage"
+    "Version": "1.1.0",
+    "Website": "https://github.com/matejsmisek/plasma-agent-usage"
   },
   "X-Plasma-API-Minimum-Version": "6.0",
   "X-Plasma-Provides": []

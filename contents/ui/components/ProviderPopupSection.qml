@@ -18,6 +18,7 @@ ColumnLayout {
 
     property var model
     property string iconPath: ""
+    property bool showPace: true
     // Translation function injected by parent: tr(text) -> string
     property var trFn: (function(t){ return t })
 
@@ -39,6 +40,8 @@ ColumnLayout {
         case "positiveTextColor": return Kirigami.Theme.positiveTextColor
         case "neutralTextColor":  return Kirigami.Theme.neutralTextColor
         case "negativeTextColor": return Kirigami.Theme.negativeTextColor
+        case "highlightColor":    return Kirigami.Theme.highlightColor
+        case "disabledTextColor": return Kirigami.Theme.disabledTextColor
         }
         return Kirigami.Theme.textColor
     }
@@ -258,6 +261,23 @@ ColumnLayout {
                 color: Kirigami.Theme.disabledTextColor
             }
         }
+    }
+
+    // Daily pace: today's slice of the long (weekly) window
+    Kirigami.Separator {
+        visible: pacePart.visible
+        Layout.fillWidth: true
+    }
+
+    PaceSection {
+        id: pacePart
+        Layout.fillWidth: true
+        trFn: section.trFn
+        pace: (section.showPace
+               && section.st !== Usage.STATE.notLoggedIn
+               && section.st !== Usage.STATE.error
+               && section.st !== Usage.STATE.disabled
+               && section.model) ? (section.model.pace || null) : null
     }
 
     // Model breakdown

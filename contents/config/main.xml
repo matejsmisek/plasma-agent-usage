@@ -50,6 +50,20 @@
             <label>Panel display style (text, circular or bar)</label>
             <default>text</default>
         </entry>
+        <!-- Daily pace: attribute the weekly window to calendar days -->
+        <entry name="enablePace" type="Bool">
+            <label>Show the daily pace loader</label>
+            <default>true</default>
+        </entry>
+        <entry name="showPaceInPanel" type="Bool">
+            <label>Show the daily pace loader on the panel (popup always shows it)</label>
+            <default>true</default>
+        </entry>
+        <entry name="paceWorkDays" type="String">
+            <label>Working days as a 7-char mask, Sunday first (default Mon-Fri)</label>
+            <default>0111110</default>
+        </entry>
+
         <entry name="backgroundOpacity" type="Double">
             <label>Background opacity (0.0 = transparent, 1.0 = opaque)</label>
             <default>1.0</default>

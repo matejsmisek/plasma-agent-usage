@@ -21,6 +21,9 @@ RowLayout {
     property bool showIcon: true
     property bool vertical: false
     property string iconPath: ""
+    // Daily-pace loader (see lib/pace.js); hidden when the provider has no
+    // attributable window or the feature is switched off.
+    property bool showPace: true
 
     spacing: Kirigami.Units.smallSpacing
 
@@ -32,6 +35,7 @@ RowLayout {
     readonly property bool dimmed: state === Usage.STATE.tokenError || state === Usage.STATE.rateLimited
     readonly property bool isStale: model ? model.isStale === true : false
     readonly property var windows: model && model.windows ? model.windows : []
+    readonly property var pace: (model && showPace) ? (model.pace || null) : null
     // Show numbers only when ok (or ok-with-error overlay states that still keep last values)
     readonly property bool showNumbers: state === Usage.STATE.ok
         || state === Usage.STATE.tokenError
@@ -43,6 +47,8 @@ RowLayout {
         case "positiveTextColor": return Kirigami.Theme.positiveTextColor
         case "neutralTextColor":  return Kirigami.Theme.neutralTextColor
         case "negativeTextColor": return Kirigami.Theme.negativeTextColor
+        case "highlightColor":    return Kirigami.Theme.highlightColor
+        case "disabledTextColor": return Kirigami.Theme.disabledTextColor
         }
         return Kirigami.Theme.textColor
     }
@@ -175,5 +181,24 @@ RowLayout {
                 }
             }
         }
+    }
+
+    // === DAILY PACE LOADER ===
+    // Separator, then today's slice of the weekly budget. Drawn as a bar in
+    // every panel style: it is a progress-to-goal meter, not a usage readout,
+    // so it deliberately does not mimic the window indicators next to it.
+    Rectangle {
+        visible: panelItem.pace !== null && panelItem.showNumbers
+        Layout.preferredWidth: panelItem.vertical ? Kirigami.Units.gridUnit : 1
+        Layout.preferredHeight: panelItem.vertical ? 1 : Kirigami.Units.iconSizes.small
+        color: Kirigami.Theme.disabledTextColor
+        opacity: 0.3
+    }
+
+    PaceBar {
+        visible: panelItem.pace !== null && panelItem.showNumbers
+        pace: panelItem.pace
+        barWidth: panelItem.vertical ? 34 : 46
+        extraOpacity: panelItem.itemOpacity()
     }
 }

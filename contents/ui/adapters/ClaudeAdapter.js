@@ -121,8 +121,10 @@ function parseUsage(httpStatus, responseText, getHeader, credState) {
     var sevenDay = data.seven_day || {};
 
     var windows = [
-        Usage.makeWindow("session", "Session (5hr)", fiveHour.utilization || 0, fiveHour.resets_at || null),
-        Usage.makeWindow("weekly", "Weekly (7day)", sevenDay.utilization || 0, sevenDay.resets_at || null)
+        Usage.makeWindow("session", "Session (5hr)", fiveHour.utilization || 0,
+                         fiveHour.resets_at || null, "", 5),
+        Usage.makeWindow("weekly", "Weekly (7day)", sevenDay.utilization || 0,
+                         sevenDay.resets_at || null, "", 168)
     ];
 
     var models = [];
