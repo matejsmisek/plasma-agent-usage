@@ -10,7 +10,7 @@
 
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls as QQC2
+import QtQuick.Window
 import org.kde.plasma.plasmoid
 import org.kde.plasma.components as PlasmaComponents
 import org.kde.kirigami as Kirigami
@@ -331,19 +331,30 @@ PlasmoidItem {
     fullRepresentation: Item {
         id: popupRoot
         Layout.minimumWidth: Kirigami.Units.gridUnit * 16
-        Layout.minimumHeight: Kirigami.Units.gridUnit * 12
         Layout.preferredWidth: Kirigami.Units.gridUnit * 18
-        // Ask for the height the content actually wants, capped so the popup
-        // still fits beside the panel. Beyond the cap the provider list SCROLLS
-        // rather than overflowing: the outer column fills the popup exactly, so
-        // nothing can be drawn outside it (the previous top/left/right anchoring
-        // let the column take its full implicit height and spill off-screen).
-        Layout.preferredHeight: Math.min(
-            popupHeader.implicitHeight + providerCol.implicitHeight
-                + popupFooter.implicitHeight
-                + Kirigami.Units.largeSpacing * 2
-                + Kirigami.Units.mediumSpacing * 2,
-            Kirigami.Units.gridUnit * 40)
+        // Ask for the height the content actually wants, so every provider
+        // section is visible without scrolling. The ceiling is the screen's
+        // usable height (minus the panel) rather than a fixed number of grid
+        // units, so a tall screen simply shows more.
+        //
+        // The overflow fix is the `anchors.fill` on the column below, NOT the
+        // ceiling: with the old top/left/right anchoring the column took its
+        // full implicit height and drew outside the dialog, which is how the
+        // lower half ended up past the panel edge.
+        readonly property real maxPopupHeight: Screen.desktopAvailableHeight > 0
+            ? Screen.desktopAvailableHeight - Kirigami.Units.gridUnit * 3
+            : Kirigami.Units.gridUnit * 60
+
+        // Requested as BOTH the minimum and the preferred height: with no
+        // scrolling left, a popup shorter than its content does not overflow any
+        // more (the column fills it) but the sections get squeezed instead, so
+        // the layout must not be allowed to go below what the content needs.
+        readonly property real wantedHeight: Math.min(
+            contentCol.implicitHeight + Kirigami.Units.largeSpacing * 2,
+            popupRoot.maxPopupHeight)
+
+        Layout.minimumHeight: popupRoot.wantedHeight
+        Layout.preferredHeight: popupRoot.wantedHeight
 
         ColumnLayout {
             id: contentCol
@@ -371,80 +382,58 @@ PlasmoidItem {
                 }
             }
 
-            // ---- scrollable provider list ----
-            Flickable {
-                id: providerFlick
+            // ---- provider list ----
+            // Placeholder when no provider enabled
+            PlasmaComponents.Label {
+                visible: root.controllers.length === 0
+                text: root.tr("Enable a provider in settings")
+                color: Kirigami.Theme.disabledTextColor
+                font.italic: true
                 Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                contentWidth: width
-                contentHeight: providerCol.implicitHeight
-                boundsBehavior: Flickable.StopAtBounds
-                // Only interactive when there is something to scroll to.
-                interactive: contentHeight > height
+                wrapMode: Text.WordWrap
+            }
 
-                QQC2.ScrollBar.vertical: QQC2.ScrollBar {
-                    policy: providerFlick.contentHeight > providerFlick.height
-                        ? QQC2.ScrollBar.AlwaysOn : QQC2.ScrollBar.AlwaysOff
-                }
+            Repeater {
+                model: root.controllers
 
-                ColumnLayout {
-                    id: providerCol
-                    // A fixed gutter, NOT one conditional on the scrollbar being
-                    // visible: that would loop (width -> implicitHeight ->
-                    // contentHeight -> scrollbar policy -> width).
-                    width: providerFlick.width - Kirigami.Units.gridUnit
+                delegate: ColumnLayout {
+                    id: popupCell
+                    required property var modelData
+                    required property int index
+                    Layout.fillWidth: true
                     spacing: Kirigami.Units.mediumSpacing
 
-                    // Placeholder when no provider enabled
-                    PlasmaComponents.Label {
-                        visible: root.controllers.length === 0
-                        text: root.tr("Enable a provider in settings")
-                        color: Kirigami.Theme.disabledTextColor
-                        font.italic: true
+                    ProviderPopupSection {
                         Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
+                        model: popupCell.modelData.model
+                        iconPath: root.iconPathFor(popupCell.modelData)
+                        showPace: root.paceEnabled
+                        trFn: root.tr
+                        onLoginRequested: root.launchProvider(popupCell.modelData.model ? popupCell.modelData.model.id : "claude")
                     }
 
-                    Repeater {
-                        model: root.controllers
-
-                        delegate: ColumnLayout {
-                            id: popupCell
-                            required property var modelData
-                            required property int index
-                            Layout.fillWidth: true
-                            spacing: Kirigami.Units.mediumSpacing
-
-                            ProviderPopupSection {
-                                Layout.fillWidth: true
-                                model: popupCell.modelData.model
-                                iconPath: root.iconPathFor(popupCell.modelData)
-                                showPace: root.paceEnabled
-                                trFn: root.tr
-                                onLoginRequested: root.launchProvider(popupCell.modelData.model ? popupCell.modelData.model.id : "claude")
-                            }
-
-                            // Separator between provider sections (not after the last)
-                            Kirigami.Separator {
-                                visible: popupCell.index < root.controllers.length - 1
-                                Layout.fillWidth: true
-                            }
-                        }
-                    }
-
-                    // Rate limit warning (low refresh)
-                    PlasmaComponents.Label {
-                        visible: (Plasmoid.configuration.refreshInterval || 5) < 5
-                        text: "⚠ " + root.tr("Values under 5 min may cause rate limiting")
-                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
-                        color: Kirigami.Theme.neutralTextColor
-                        font.italic: true
+                    // Separator between provider sections (not after the last)
+                    Kirigami.Separator {
+                        visible: popupCell.index < root.controllers.length - 1
                         Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
                     }
                 }
             }
+
+            // Rate limit warning (low refresh)
+            PlasmaComponents.Label {
+                visible: (Plasmoid.configuration.refreshInterval || 5) < 5
+                text: "⚠ " + root.tr("Values under 5 min may cause rate limiting")
+                font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                color: Kirigami.Theme.neutralTextColor
+                font.italic: true
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+
+            // Absorbs any slack so the sections keep their natural heights and
+            // the footer stays pinned to the bottom.
+            Item { Layout.fillHeight: true }
 
             // ---- fixed footer ----
             ColumnLayout {
