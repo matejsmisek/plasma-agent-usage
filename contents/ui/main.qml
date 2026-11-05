@@ -23,6 +23,7 @@ import "adapters/GeminiAdapter.js" as GeminiAdapter
 import "adapters/GeminiEndpointAdapter.js" as GeminiEndpointAdapter
 import "lib/usage.js" as Usage
 import "lib/pace.js" as Pace
+import "lib/accounts.js" as Accounts
 
 PlasmoidItem {
     id: root
@@ -49,6 +50,36 @@ PlasmoidItem {
 
     // Detected Claude Code version -> user agent (passed to adapters that want it)
     property string userAgent: ""
+
+    // ---- ccswitch accounts (see lib/accounts.js) ----
+    readonly property bool ccswitchEnabled: Plasmoid.configuration.enableCcswitch !== false
+    readonly property string ccswitchCmd: Plasmoid.configuration.ccswitchCommand || "ccswitch"
+    readonly property string remoteHost: (Plasmoid.configuration.ccswitchRemoteHost || "").trim()
+    // Metadata of the saved accounts, replaced on every probe.
+    property var ccAccounts: []
+    // Just the names, reassigned only when the set changes: the Instantiator
+    // below rebuilds every account controller whenever its model is reassigned.
+    property var ccAccountNames: []
+    // false until the first `ccswitch ls --json` answered (or timed out); the
+    // plain Claude provider waits for it so it does not fetch just to be replaced.
+    property bool accountsProbed: false
+    readonly property bool useAccounts: root.ccswitchEnabled && root.ccAccountNames.length > 0
+    // The account switched in on the remote host, and whether the last check got through.
+    property string remoteActive: ""
+    property bool remoteReachable: false
+    property bool remoteProbed: false
+    property double remoteCheckedAt: 0
+    readonly property bool showRemote: root.useAccounts && root.remoteHost !== ""
+    // The account the panel shows: switched on remote > live here > first.
+    readonly property string panelAccount: Accounts.pickPanelAccount(root.ccAccounts, root.remoteActive)
+    property var accountControllers: []
+
+    function accountByName(name) {
+        for (var i = 0; i < root.ccAccounts.length; i++) {
+            if (root.ccAccounts[i].name === name) return root.ccAccounts[i]
+        }
+        return null
+    }
 
     // Adapter object wrapping the imported ClaudeAdapter.js namespace, so it can
     // be passed as a plain `var` to the generic controller.
@@ -113,10 +144,12 @@ PlasmoidItem {
     // ---- Controllers (one per enabled provider) ----
     // This Spec ships the Claude, Codex and Gemini adapters.
 
+    // The plain Claude provider (the live login in ~/.claude). Held back until
+    // the ccswitch probe answered, and unused while ccswitch accounts exist.
     ProviderController {
         id: claudeController
         cacheStore: root.cacheStore
-        adapter: root.claudeAdapter
+        adapter: (root.accountsProbed && !root.useAccounts) ? root.claudeAdapter : null
         config: ({
             refreshInterval: Plasmoid.configuration.refreshInterval || 5,
             paceEnabled: root.paceEnabled,
@@ -124,6 +157,40 @@ PlasmoidItem {
         })
         userAgent: root.userAgent
         onModelChanged: root._refreshLastUpdate()
+    }
+
+    // One Claude controller per ccswitch account.
+    Instantiator {
+        id: accountInstantiator
+        model: root.useAccounts ? root.ccAccountNames : []
+        delegate: ProviderController {
+            required property var modelData
+            cacheStore: root.cacheStore
+            adapter: root.claudeAdapter
+            cacheKey: "claude@" + modelData
+            accountName: modelData
+            account: root.accountByName(modelData)
+            config: ({
+                refreshInterval: Plasmoid.configuration.refreshInterval || 5,
+                paceEnabled: root.paceEnabled,
+                paceWorkDays: root.paceWorkDays,
+                account: modelData,
+                ccswitchCmd: root.ccswitchCmd
+            })
+            userAgent: root.userAgent
+            onModelChanged: root._refreshLastUpdate()
+        }
+        onObjectAdded: root._collectAccountControllers(null)
+        onObjectRemoved: function(index, object) { root._collectAccountControllers(object) }
+    }
+
+    function _collectAccountControllers(removed) {
+        var list = []
+        for (var i = 0; i < accountInstantiator.count; i++) {
+            var o = accountInstantiator.objectAt(i)
+            if (o && o !== removed) list.push(o)
+        }
+        root.accountControllers = list
     }
 
     ProviderController {
@@ -165,7 +232,10 @@ PlasmoidItem {
     // List of active controllers (filtered by config toggles)
     readonly property var controllers: {
         var list = []
-        if (Plasmoid.configuration.enableClaude !== false) list.push(claudeController)
+        if (Plasmoid.configuration.enableClaude !== false) {
+            if (root.useAccounts) list = list.concat(root.accountControllers)
+            else list.push(claudeController)
+        }
         if (Plasmoid.configuration.enableCodex !== false) list.push(codexController)
         if (Plasmoid.configuration.enableGemini !== false) list.push(geminiController)
         return list
@@ -180,6 +250,8 @@ PlasmoidItem {
             var m = controllers[i].model
             var s = m ? m.state : Usage.STATE.loading
             if (s === Usage.STATE.notLoggedIn || s === Usage.STATE.disabled) continue
+            // Of the ccswitch accounts, only the switched-in one sits on the panel.
+            if (controllers[i].accountName && controllers[i].accountName !== root.panelAccount) continue
             list.push(controllers[i])
         }
         return list
@@ -213,7 +285,110 @@ PlasmoidItem {
     }
 
     function refreshAll() {
+        root.probeAccounts()
+        root.probeRemote()
         for (var i = 0; i < controllers.length; i++) controllers[i].refresh()
+    }
+
+    // ---- ccswitch probes ----
+    Plasma5Support.DataSource {
+        id: accountsReader
+        engine: "executable"
+        connectedSources: []
+        onNewData: function(sourceName, data) {
+            disconnectSource(sourceName)
+            root._onAccounts(data["stdout"] || "")
+        }
+    }
+    function probeAccounts() {
+        if (!root.ccswitchEnabled) {
+            root._onAccounts("")
+            return
+        }
+        accountsReader.connectSource(Accounts.listCmd(root.ccswitchCmd))
+    }
+    function _onAccounts(stdout) {
+        var parsed = root.ccswitchEnabled ? Accounts.parseAccountList(stdout) : null
+        var list = parsed ? parsed.accounts : []
+        if (JSON.stringify(list) !== JSON.stringify(root.ccAccounts)) root.ccAccounts = list
+        var names = Accounts.names(list)
+        if (!Accounts.sameNames(names, root.ccAccountNames)) root.ccAccountNames = names
+        root.accountsProbed = true
+    }
+    // ccswitch missing or hung: fall back to the plain provider rather than
+    // leave Claude blank.
+    Timer {
+        interval: 5000
+        running: !root.accountsProbed
+        onTriggered: root.accountsProbed = true
+    }
+
+    Plasma5Support.DataSource {
+        id: remoteReader
+        engine: "executable"
+        connectedSources: []
+        onNewData: function(sourceName, data) {
+            disconnectSource(sourceName)
+            var name = Accounts.parseRemoteActive(data["stdout"] || "")
+            root.remoteProbed = true
+            root.remoteReachable = name !== ""
+            if (name !== "") {
+                root.remoteActive = name
+                root.remoteCheckedAt = Date.now()
+            }
+        }
+    }
+    function probeRemote() {
+        if (!root.showRemote) return
+        remoteReader.connectSource(Accounts.remoteCmd(root.remoteHost))
+    }
+    onShowRemoteChanged: {
+        if (root.showRemote) root.probeRemote()
+    }
+    onRemoteHostChanged: {
+        root.remoteActive = ""
+        root.remoteReachable = false
+        root.remoteProbed = false
+        root.probeRemote()
+    }
+    onCcswitchEnabledChanged: root.probeAccounts()
+    onCcswitchCmdChanged: root.probeAccounts()
+
+    // The remote switch is cheap to check and changes on its own (the watcher
+    // there falls back at a limit), so poll it every minute; the local account
+    // list only changes on `ccswitch add/rm`, so the refresh interval will do.
+    Timer {
+        interval: 60000
+        running: root.showRemote
+        repeat: true
+        onTriggered: root.probeRemote()
+    }
+    Timer {
+        interval: Math.max(Plasmoid.configuration.refreshInterval || 5, 1) * 60000
+        running: root.ccswitchEnabled
+        repeat: true
+        onTriggered: root.probeAccounts()
+    }
+
+    // Status tags for an account column in the popup.
+    function accountTags(controller) {
+        var tags = []
+        if (!controller || !controller.accountName) return tags
+        var name = controller.accountName
+        if (root.showRemote && root.remoteActive === name) {
+            tags.push(root.remoteReachable
+                ? { text: "⇄ " + root.tr("switched on") + " " + root.remoteHost, kind: "active" }
+                : { text: root.remoteHost + " " + root.tr("(last seen)"), kind: "muted" })
+        }
+        var a = controller.account
+        if (a && a.live) tags.push({ text: root.tr("live on this machine"), kind: "muted" })
+        if (a && !a.enabled) tags.push({ text: root.tr("fallback off"), kind: "muted" })
+        return tags
+    }
+    function accountDetail(controller) {
+        var a = controller ? controller.account : null
+        if (!a) return ""
+        return a.org && a.org.indexOf(a.email) < 0 ? a.email + " · " + a.org : a.email
     }
 
     // ---- Claude Code version detection (shared user agent) ----
@@ -315,6 +490,8 @@ PlasmoidItem {
 
                     ProviderPanelItem {
                         model: panelCell.modelData.model
+                        badgeText: panelCell.modelData.accountName && root.ccAccounts.length > 1
+                            ? Accounts.initial(panelCell.modelData.accountName) : ""
                         panelStyle: Plasmoid.configuration.panelStyle || "text"
                         showIcon: Plasmoid.configuration.showIcon !== false
                         vertical: root.isVerticalLayout
@@ -330,8 +507,23 @@ PlasmoidItem {
     // ============ FULL ============
     fullRepresentation: Item {
         id: popupRoot
-        Layout.minimumWidth: Kirigami.Units.gridUnit * 16
-        Layout.preferredWidth: Kirigami.Units.gridUnit * 18
+        // One column per provider / account, side by side; wraps into rows
+        // only when the screen is too narrow for all of them.
+        readonly property real columnWidth: Kirigami.Units.gridUnit * 17
+        readonly property real maxPopupWidth: Screen.desktopAvailableWidth > 0
+            ? Screen.desktopAvailableWidth - Kirigami.Units.gridUnit * 2
+            : Kirigami.Units.gridUnit * 80
+        readonly property int columnCount: Math.max(1, Math.min(
+            root.controllers.length,
+            Math.floor((popupRoot.maxPopupWidth - Kirigami.Units.largeSpacing * 2 + columnsGrid.columnSpacing)
+                       / (popupRoot.columnWidth + columnsGrid.columnSpacing))))
+        readonly property real wantedWidth: Math.max(
+            columnsGrid.implicitWidth + Kirigami.Units.largeSpacing * 2,
+            Kirigami.Units.gridUnit * 16)
+        // Minimum too: a popup size remembered from the narrow single-column
+        // days must not squeeze the columns.
+        Layout.minimumWidth: popupRoot.wantedWidth
+        Layout.preferredWidth: popupRoot.wantedWidth
         // Ask for the height the content actually wants, so every provider
         // section is visible without scrolling. The ceiling is the screen's
         // usable height (minus the panel) rather than a fixed number of grid
@@ -368,10 +560,31 @@ PlasmoidItem {
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.mediumSpacing
 
-                PlasmaComponents.Label {
-                    text: root.tr("Agent Usage")
-                    font.bold: true
-                    font.pixelSize: Math.round(Kirigami.Theme.defaultFont.pixelSize * 1.3)
+                RowLayout {
+                    Layout.fillWidth: true
+                    PlasmaComponents.Label {
+                        text: root.tr("Agent Usage")
+                        font.bold: true
+                        font.pixelSize: Math.round(Kirigami.Theme.defaultFont.pixelSize * 1.3)
+                    }
+                    Item { Layout.fillWidth: true }
+                    PlasmaComponents.Label {
+                        visible: root.showRemote
+                        text: {
+                            if (root.remoteActive === "") {
+                                return root.remoteHost + ": " + (root.remoteProbed ? root.tr("unreachable") : "…")
+                            }
+                            var t = root.remoteHost + " → " + root.remoteActive
+                            if (!root.remoteReachable) {
+                                t += " (" + root.tr("unreachable, last seen") + " "
+                                    + Qt.formatTime(new Date(root.remoteCheckedAt), "hh:mm") + ")"
+                            }
+                            return t
+                        }
+                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        color: root.remoteReachable ? Kirigami.Theme.positiveTextColor
+                                                    : Kirigami.Theme.disabledTextColor
+                    }
                 }
 
                 Rectangle {
@@ -393,29 +606,50 @@ PlasmoidItem {
                 wrapMode: Text.WordWrap
             }
 
-            Repeater {
-                model: root.controllers
+            GridLayout {
+                id: columnsGrid
+                Layout.fillWidth: true
+                columns: popupRoot.columnCount
+                columnSpacing: Kirigami.Units.largeSpacing
+                rowSpacing: Kirigami.Units.largeSpacing
 
-                delegate: ColumnLayout {
-                    id: popupCell
-                    required property var modelData
-                    required property int index
-                    Layout.fillWidth: true
-                    spacing: Kirigami.Units.mediumSpacing
+                Repeater {
+                    model: root.controllers
 
-                    ProviderPopupSection {
-                        Layout.fillWidth: true
-                        model: popupCell.modelData.model
-                        iconPath: root.iconPathFor(popupCell.modelData)
-                        showPace: root.paceEnabled
-                        trFn: root.tr
-                        onLoginRequested: root.launchProvider(popupCell.modelData.model ? popupCell.modelData.model.id : "claude")
-                    }
+                    // One card per provider / account. The account switched in on
+                    // the remote host gets a tinted frame.
+                    delegate: Rectangle {
+                        id: popupCell
+                        required property var modelData
+                        required property int index
+                        readonly property bool switched: root.showRemote && !!modelData.accountName
+                            && modelData.accountName === root.remoteActive
+                        readonly property color frameTint: switched ? Kirigami.Theme.positiveTextColor
+                                                                    : Kirigami.Theme.disabledTextColor
+                        readonly property real pad: Kirigami.Units.largeSpacing
 
-                    // Separator between provider sections (not after the last)
-                    Kirigami.Separator {
-                        visible: popupCell.index < root.controllers.length - 1
-                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
+                        Layout.preferredWidth: popupRoot.columnWidth
+                        Layout.preferredHeight: popupSection.implicitHeight + pad * 2
+                        radius: Kirigami.Units.cornerRadius
+                        color: switched ? Qt.rgba(frameTint.r, frameTint.g, frameTint.b, 0.07) : "transparent"
+                        border.width: 1
+                        border.color: Qt.rgba(frameTint.r, frameTint.g, frameTint.b, switched ? 0.6 : 0.25)
+
+                        ProviderPopupSection {
+                            id: popupSection
+                            x: popupCell.pad
+                            y: popupCell.pad
+                            width: popupCell.width - popupCell.pad * 2
+                            model: popupCell.modelData.model
+                            iconPath: root.iconPathFor(popupCell.modelData)
+                            showPace: root.paceEnabled
+                            accountName: popupCell.modelData.accountName || ""
+                            accountDetail: root.accountDetail(popupCell.modelData)
+                            tags: root.accountTags(popupCell.modelData)
+                            trFn: root.tr
+                            onLoginRequested: root.launchProvider(popupCell.modelData.model ? popupCell.modelData.model.id : "claude")
+                        }
                     }
                 }
             }
@@ -499,7 +733,13 @@ PlasmoidItem {
         for (var i = 0; i < root.panelControllers.length; i++) {
             var m = root.panelControllers[i].model
             if (!m || !m.windows || m.windows.length === 0) continue
-            var parts = [(m.displayName || m.id) + " " + Math.round(m.windows[0].percent) + "%"]
+            var who = (m.displayName || m.id)
+            var acct = root.panelControllers[i].accountName
+            if (acct) {
+                who += " (" + acct + (root.showRemote && root.remoteActive === acct
+                    ? ", " + root.tr("switched on") + " " + root.remoteHost : "") + ")"
+            }
+            var parts = [who + " " + Math.round(m.windows[0].percent) + "%"]
             var p = m.pace
             if (p) {
                 if (!p.isWorkDay) {
@@ -525,5 +765,7 @@ PlasmoidItem {
         var iconSource = Qt.resolvedUrl("../icons/widget.svg").toString().replace("file://", "")
         iconInstaller.connectSource("bash -c 'ICON_DIR=${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps && mkdir -p $ICON_DIR && cp \"" + iconSource + "\" $ICON_DIR/agent-usage-widget.svg && chmod 644 $ICON_DIR/agent-usage-widget.svg 2>/dev/null'")
         versionReader.connectSource("claude --version 2>/dev/null")
+        root.probeAccounts()
+        root.probeRemote()
     }
 }

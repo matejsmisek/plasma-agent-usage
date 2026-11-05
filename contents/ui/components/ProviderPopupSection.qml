@@ -19,6 +19,12 @@ ColumnLayout {
     property var model
     property string iconPath: ""
     property bool showPace: true
+    // ccswitch account this section shows ("" for a plain provider), a detail
+    // line under the title (email · org), and status tags:
+    // [{ text, kind: "active" | "muted" }].
+    property string accountName: ""
+    property string accountDetail: ""
+    property var tags: []
     // Translation function injected by parent: tr(text) -> string
     property var trFn: (function(t){ return t })
 
@@ -58,9 +64,14 @@ ColumnLayout {
             Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
         }
         PlasmaComponents.Label {
-            text: section.displayName
+            text: section.accountName !== ""
+                ? section.displayName + " · " + section.accountName
+                : section.displayName
             font.bold: true
             font.pixelSize: Math.round(Kirigami.Theme.defaultFont.pixelSize * 1.2)
+            elide: Text.ElideRight
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
         }
         Item { Layout.fillWidth: true }
         Rectangle {
@@ -75,6 +86,48 @@ ColumnLayout {
                 text: section.plan
                 font.pixelSize: Kirigami.Theme.smallFont.pixelSize
                 color: Kirigami.Theme.highlightedTextColor
+            }
+        }
+    }
+
+    // Account detail + status tags (ccswitch accounts only)
+    PlasmaComponents.Label {
+        visible: section.accountDetail !== ""
+        text: section.accountDetail
+        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+        color: Kirigami.Theme.disabledTextColor
+        elide: Text.ElideRight
+        Layout.fillWidth: true
+        Layout.topMargin: -Kirigami.Units.smallSpacing
+    }
+
+    Flow {
+        visible: section.tags && section.tags.length > 0
+        Layout.fillWidth: true
+        spacing: Kirigami.Units.smallSpacing
+
+        Repeater {
+            model: section.tags || []
+            delegate: Rectangle {
+                id: tagChip
+                required property var modelData
+                readonly property bool active: modelData.kind === "active"
+                width: tagLabel.implicitWidth + Kirigami.Units.smallSpacing * 3
+                height: tagLabel.implicitHeight + Kirigami.Units.smallSpacing
+                radius: height / 2
+                color: tagChip.active ? Kirigami.Theme.positiveBackgroundColor : "transparent"
+                border.width: 1
+                border.color: tagChip.active ? Kirigami.Theme.positiveTextColor
+                                             : Kirigami.Theme.disabledTextColor
+                PlasmaComponents.Label {
+                    id: tagLabel
+                    anchors.centerIn: parent
+                    text: tagChip.modelData.text
+                    font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                    font.bold: tagChip.active
+                    color: tagChip.active ? Kirigami.Theme.positiveTextColor
+                                          : Kirigami.Theme.disabledTextColor
+                }
             }
         }
     }
@@ -129,6 +182,15 @@ ColumnLayout {
                 text: "⚠ " + section.tr("Token expired")
                 color: Kirigami.Theme.negativeTextColor
                 font.bold: true
+            }
+            PlasmaComponents.Label {
+                visible: section.model && !!section.model.error
+                    && section.model.error !== "Token expired"
+                text: section.model ? (section.model.error || "") : ""
+                font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                color: Kirigami.Theme.negativeTextColor
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
             }
             PlasmaComponents.Button {
                 text: section.tr("Open " + section.displayName)

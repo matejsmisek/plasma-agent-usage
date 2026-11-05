@@ -28,6 +28,9 @@ KCM.SimpleKCM {
     property bool cfg_showPaceInPanel
     property string cfg_paceWorkDays
     property string cfg_panelHiddenItems
+    property bool cfg_enableCcswitch
+    property string cfg_ccswitchCommand
+    property string cfg_ccswitchRemoteHost
 
     Translations {
         id: trans
@@ -179,6 +182,47 @@ KCM.SimpleKCM {
             text: cfg_geminiProject
             onTextChanged: cfg_geminiProject = text
             Layout.preferredWidth: Kirigami.Units.gridUnit * 14
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: tr("Claude accounts (ccswitch)")
+        }
+
+        QQC2.CheckBox {
+            id: ccswitchCheck
+            Kirigami.FormData.label: tr("Accounts:")
+            text: tr("Show every ccswitch account side by side")
+            checked: cfg_enableCcswitch
+            onCheckedChanged: cfg_enableCcswitch = checked
+        }
+
+        QQC2.TextField {
+            Kirigami.FormData.label: tr("ccswitch command:")
+            enabled: ccswitchCheck.checked
+            text: cfg_ccswitchCommand
+            placeholderText: "ccswitch"
+            onTextChanged: cfg_ccswitchCommand = text
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 14
+        }
+
+        QQC2.TextField {
+            Kirigami.FormData.label: tr("Follow switch on host:")
+            enabled: ccswitchCheck.checked
+            text: cfg_ccswitchRemoteHost
+            placeholderText: tr("empty = this machine")
+            onTextChanged: cfg_ccswitchRemoteHost = text
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 14
+        }
+
+        QQC2.Label {
+            visible: ccswitchCheck.checked
+            text: tr("Without ccswitch the widget shows the live login only. With it, the panel shows the account switched in on the SSH host above (checked every minute, key-based login needed); account names must match on both machines.")
+            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+            color: Kirigami.Theme.disabledTextColor
+            Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 22
+            wrapMode: Text.WordWrap
         }
 
         Kirigami.Separator {

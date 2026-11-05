@@ -38,6 +38,21 @@
             <default></default>
         </entry>
 
+        <!-- ccswitch: one Claude section per saved account; the panel follows
+             the account switched in on ccswitchRemoteHost (empty = this machine) -->
+        <entry name="enableCcswitch" type="Bool">
+            <label>Show every ccswitch account when ccswitch is installed</label>
+            <default>true</default>
+        </entry>
+        <entry name="ccswitchCommand" type="String">
+            <label>ccswitch command</label>
+            <default>ccswitch</default>
+        </entry>
+        <entry name="ccswitchRemoteHost" type="String">
+            <label>SSH host whose switched-in account the panel follows (empty = this machine)</label>
+            <default>clauder</default>
+        </entry>
+
         <entry name="panelLayout" type="String">
             <label>Panel layout direction (horizontal or vertical)</label>
             <default>horizontal</default>

@@ -29,6 +29,15 @@ Item {
     property var config: ({})
     // Detected user agent passed down (e.g. claude-code/<ver>); adapter may use it.
     property string userAgent: ""
+    // Key of this instance in the shared cache file (pace history lives there
+    // too). Defaults to the provider id; ccswitch accounts use "claude@<name>"
+    // so two Claude accounts never share a record.
+    property string cacheKey: adapter ? adapter.id : ""
+    // Display-only metadata for a ccswitch account ({ name, email, ... });
+    // null for a plain provider. Never read by the fetch pipeline.
+    property var account: null
+    // The ccswitch account name ("" for a plain provider).
+    property string accountName: ""
 
     // Read-only UsageModel produced by this controller.
     readonly property alias model: d.model
@@ -153,7 +162,8 @@ Item {
         if (!cred || cred.ok === false) {
             controller._patchModel({
                 state: cred && cred.state ? cred.state : Usage.STATE.notLoggedIn,
-                plan: cred && cred.plan ? cred.plan : (d.model ? d.model.plan : "")
+                plan: cred && cred.plan ? cred.plan : (d.model ? d.model.plan : ""),
+                error: cred && cred.error ? cred.error : ""
             })
             return
         }
@@ -346,7 +356,7 @@ Item {
         // Merge into the multi-provider cache file under this provider's id.
         // We keep an in-memory mirror of the whole file (seeded by cacheReader at
         // startup) and rewrite the merged object — dependency-free, no jq/python.
-        var pid = m.id
+        var pid = controller.cacheKey || m.id
         controller._cacheMemory[pid] = record
         var full = JSON.stringify(controller._cacheMemory).replace(/'/g, "'\\''")
         cacheWriter.connectSource("mkdir -p $(dirname " + controller.cachePath + ") && printf '%s' '" + full + "' > " + controller.cachePath)
@@ -372,7 +382,7 @@ Item {
                 for (var k in all) {
                     if (all.hasOwnProperty(k) && !store.hasOwnProperty(k)) store[k] = all[k]
                 }
-                rec = all[controller.adapter ? controller.adapter.id : ""] || null
+                rec = all[controller.cacheKey] || null
             }
         } catch (e) {
             rec = null  // ignore cache parse errors
@@ -472,10 +482,23 @@ Item {
         }
     }
 
+    // An adapter assigned after construction (main.qml holds the plain Claude
+    // provider back until it knows whether ccswitch accounts replace it) still
+    // has to load its cache and fetch once. Later adapter swaps are the
+    // owner's business (see the Gemini endpoint toggle in main.qml).
+    // Gated on completion: before it, cacheStore may not be injected yet, and a
+    // cache write from the private fallback mirror would clobber the shared file.
+    property bool _completed: false
+    property bool _started: false
+    function _start() {
+        if (!controller._completed || controller._started || !controller.adapter) return
+        controller._started = true
+        controller.loadCache()
+        controller.refresh()
+    }
+    onAdapterChanged: controller._start()
     Component.onCompleted: {
-        if (controller.adapter) {
-            controller.loadCache()
-            controller.refresh()
-        }
+        controller._completed = true
+        controller._start()
     }
 }

@@ -78,6 +78,21 @@ working days (any subset; the share per day adjusts). Providers whose longest
 window is under 48h (Gemini's daily quota) have no pace bar, since splitting a
 day across days means nothing.
 
+## Multiple Claude accounts (ccswitch)
+
+With [ccswitch](https://github.com/matejsmisek/ccswitch) installed (`ccswitch ls --json`
+and `ccswitch token` are required), the widget shows one Claude column per saved
+account, side by side in the popup. Tokens come from `ccswitch token <name>`, so
+standby accounts are refreshed by ccswitch alone and the widget never touches a
+refresh token.
+
+The panel shows only one account: the one switched in on the SSH host configured
+under **Claude accounts** (default `clauder`, checked every minute over a shared
+ControlMaster connection). If the host can't be reached, it falls back to the last
+known account, then to the account live on this machine. Account names must match
+on both machines. Leave the host empty to follow this machine only. Without
+ccswitch the widget reads `~/.claude/.credentials.json` as before.
+
 ## Requirements
 
 - **KDE Plasma 6.0+**

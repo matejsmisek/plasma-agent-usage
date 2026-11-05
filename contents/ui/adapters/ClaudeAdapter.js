@@ -1,4 +1,5 @@
 .import "../lib/usage.js" as Usage
+.import "../lib/accounts.js" as Accounts
 /*
     SPDX-FileCopyrightText: 2025 izll, 2026 Chris
     SPDX-License-Identifier: GPL-3.0-or-later
@@ -33,14 +34,17 @@ function defaultUserAgent(nowDate) {
     return "claude-code/" + d.getFullYear() + "." + (d.getMonth() + 1) + "." + d.getDate();
 }
 
-// Shell to read the OAuth credentials file
+// Shell to read the OAuth credentials. With a ccswitch account configured,
+// ask ccswitch for that account's token (it refreshes standby accounts itself;
+// the widget never touches a refresh token). Otherwise read the live login.
 function credentialCmd(config) {
+    if (config && config.account) return Accounts.tokenCmd(config.ccswitchCmd, config.account);
     return "cat $HOME/.claude/.credentials.json 2>/dev/null";
 }
 
 // Token watcher: poll credentials during rate limit to detect a refreshed token
 function rateLimitWatchCmd(config) {
-    return "cat $HOME/.claude/.credentials.json 2>/dev/null";
+    return credentialCmd(config);
 }
 
 // stdout (credentials json) -> credential state
@@ -51,7 +55,14 @@ function parseCredential(stdout, config) {
     }
     try {
         var creds = JSON.parse(text);
-        var oauth = creds.claudeAiOauth || {};
+        // `ccswitch token` reports failures as { error, relogin }.
+        if (creds.error && !creds.accessToken) {
+            return { ok: false, state: Usage.STATE.tokenError, accessToken: "", plan: "",
+                     error: creds.relogin ? "Re-login needed: ccswitch add " + (creds.name || "<name>") + " --replace"
+                                          : String(creds.error) };
+        }
+        // ccswitch prints the bare oauth block; the credentials file wraps it.
+        var oauth = creds.claudeAiOauth || (creds.accessToken ? creds : {});
         var token = oauth.accessToken || "";
         var tier = oauth.rateLimitTier || "default_claude_pro";
         var plan = PLAN_MAP[tier] || tier;

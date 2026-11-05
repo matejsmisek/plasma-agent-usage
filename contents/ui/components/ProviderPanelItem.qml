@@ -21,6 +21,8 @@ RowLayout {
     property bool showIcon: true
     property bool vertical: false
     property string iconPath: ""
+    // Short account marker drawn on the icon (ccswitch accounts), "" for none.
+    property string badgeText: ""
     // Daily-pace loader (see lib/pace.js); hidden when the provider has no
     // attributable window or the feature is switched off.
     property bool showPace: true
@@ -86,6 +88,27 @@ RowLayout {
         Kirigami.Icon {
             anchors.fill: parent
             source: panelItem.iconPath
+        }
+
+        // Account initial, top-right (the error dot owns bottom-right)
+        Rectangle {
+            visible: panelItem.badgeText !== ""
+            width: Math.max(badgeLabel.implicitWidth + 4, height)
+            height: Math.round(Kirigami.Units.iconSizes.smallMedium * 0.55)
+            radius: height / 2
+            color: Kirigami.Theme.highlightColor
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.rightMargin: -4
+            anchors.topMargin: -3
+            PlasmaComponents.Label {
+                id: badgeLabel
+                anchors.centerIn: parent
+                text: panelItem.badgeText
+                font.pixelSize: Math.max(Math.round(parent.height * 0.75), 7)
+                font.bold: true
+                color: Kirigami.Theme.highlightedTextColor
+            }
         }
 
         Rectangle {
