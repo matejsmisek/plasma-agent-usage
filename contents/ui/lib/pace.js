@@ -236,6 +236,27 @@ function updateHistory(history, windowKey, percent, nowMs) {
     return h;
 }
 
+// Material content of a history store, as a comparable string.
+//
+// `last.ms` is deliberately excluded: it moves on every sample and is never
+// read back anywhere, so comparing whole objects reported a change once a
+// minute and made the caller rewrite the cache file (spawning a shell through
+// the executable DataSource) when nothing had actually changed.
+function historyDigest(h) {
+    if (!h) return "";
+    var days = (h && h.days) ? h.days : {};
+    var keys = [];
+    for (var k in days) { if (days.hasOwnProperty(k)) keys.push(k); }
+    keys.sort();
+    var parts = [];
+    for (var i = 0; i < keys.length; i++) {
+        var rec = days[keys[i]] || {};
+        parts.push(keys[i] + ":" + Number(rec.open) + "/" + Number(rec.close));
+    }
+    var last = h.last ? (h.last.day + ":" + Number(h.last.percent)) : "";
+    return (h.windowKey || "") + "|" + parts.join(",") + "|" + last;
+}
+
 // Percentage points consumed on `key`, or null when that day was never observed.
 function dayUsed(history, key) {
     if (!history || !history.days || !history.days[key]) return null;

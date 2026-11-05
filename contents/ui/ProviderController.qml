@@ -276,7 +276,11 @@ Item {
             }
             var next = Pace.updateHistory(d.paceHistory, Pace.windowKeyFor(win),
                                           win.percent, Date.now())
-            if (JSON.stringify(next) !== JSON.stringify(d.paceHistory)) {
+            // Compare the MATERIAL content only. A whole-object comparison also
+            // saw `last.ms`, which moves on every sample, so this reported a
+            // change once a minute and had the caller rewrite the cache file --
+            // one shell process per provider per minute, forever.
+            if (Pace.historyDigest(next) !== Pace.historyDigest(d.paceHistory)) {
                 d.paceHistory = next
                 dirty = true
             }
