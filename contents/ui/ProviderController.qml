@@ -16,6 +16,7 @@
 */
 
 import QtQuick
+import QtCore
 import org.kde.plasma.plasma5support as Plasma5Support
 import "lib/usage.js" as Usage
 import "lib/pace.js" as Pace
@@ -43,7 +44,7 @@ Item {
     readonly property alias model: d.model
 
     readonly property int minFetchIntervalMs: 55000
-    readonly property string cachePath: "$HOME/.local/share/plasma-agent-usage-cache.json"
+    readonly property string legacyCachePath: "$HOME/.local/share/plasma-agent-usage-cache.json"
 
     QtObject {
         id: d
@@ -111,15 +112,17 @@ Item {
         }
     }
 
-    // Cache writer
-    Plasma5Support.DataSource {
-        id: cacheWriter
-        engine: "executable"
-        connectedSources: []
-        onNewData: function(sourceName, data) { disconnectSource(sourceName) }
+    // Cache store. Deliberately NOT written through the executable DataSource:
+    // that would put the JSON into the command, and Plasma keeps memory for every
+    // distinct source name ever connected, so plasmashell grew by gigabytes and
+    // stalled on each refresh. Only ever connect constant commands.
+    Settings {
+        id: cacheFile
+        location: StandardPaths.writableLocation(StandardPaths.GenericDataLocation)
+            + "/plasma-agent-usage-cache.ini"
     }
 
-    // Cache reader (startup)
+    // Reads the JSON cache file of older versions (first start after upgrading)
     Plasma5Support.DataSource {
         id: cacheReader
         engine: "executable"
@@ -358,8 +361,7 @@ Item {
         // startup) and rewrite the merged object — dependency-free, no jq/python.
         var pid = controller.cacheKey || m.id
         controller._cacheMemory[pid] = record
-        var full = JSON.stringify(controller._cacheMemory).replace(/'/g, "'\\''")
-        cacheWriter.connectSource("mkdir -p $(dirname " + controller.cachePath + ") && printf '%s' '" + full + "' > " + controller.cachePath)
+        cacheFile.setValue("cache", JSON.stringify(controller._cacheMemory))
     }
 
     // Mirror of the whole cache file, keyed by provider id. Every controller
@@ -415,7 +417,12 @@ Item {
     }
 
     function loadCache() {
-        cacheReader.connectSource("cat " + controller.cachePath + " 2>/dev/null")
+        var saved = String(cacheFile.value("cache", "") || "")
+        if (saved.length > 2) {
+            controller._onCacheLoaded(saved)
+            return
+        }
+        cacheReader.connectSource("cat " + controller.legacyCachePath + " 2>/dev/null")
     }
 
     // ---------- timers ----------
